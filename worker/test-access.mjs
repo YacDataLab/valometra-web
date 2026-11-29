@@ -12,7 +12,7 @@ export default {
     const match = /^Basic ([A-Za-z0-9+/=]+)$/i.exec(request.headers.get('Authorization') || '');
     if (match && match[1].length <= 1024) {
       const supplied = digest(Buffer.from(match[1], 'base64'));
-      const ownerMatches = timingSafeEqual(supplied, digest(`valometra:${owner}`));
+      const ownerMatches = timingSafeEqual(supplied, digest(`guillaume:${owner}`));
       const yacineMatches = timingSafeEqual(supplied, digest(`yacine:${yacine}`));
       if (ownerMatches || yacineMatches) {
         return env.ASSETS.fetch(request).then(asset => {
