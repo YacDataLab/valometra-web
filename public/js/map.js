@@ -12,52 +12,113 @@ const TILES =
 const RAMP = ['200', '400', '600', '700'];
 
 let map, layer, leafletPromise;
+let leafletReady = false;
+const MAP_TIMEOUT = 12_000;
+
+function loadAsset(element) {
+  return new Promise((resolve, reject) => {
+    const finish = error => {
+      clearTimeout(timer);
+      if (error) {
+        element.remove();
+        reject(new Error('Ressource Leaflet indisponible.'));
+      } else resolve();
+    };
+    const timer = setTimeout(() => finish(true), MAP_TIMEOUT);
+    element.addEventListener('load', () => finish(false), { once: true });
+    element.addEventListener('error', () => finish(true), { once: true });
+    document.head.append(element);
+  });
+}
 
 export function loadLeaflet() {
-  if (window.L) return Promise.resolve();
-  leafletPromise ??= new Promise(resolve => {
-    // Leaflet mesure son conteneur à la création : la feuille de style doit être appliquée avant.
-    let pending = 2;
-    const loaded = () => {
-      if (--pending === 0) resolve();
-    };
+  leafletPromise ??= (async () => {
     const stylesheet = document.createElement('link');
     stylesheet.rel = 'stylesheet';
     stylesheet.href = 'vendor/leaflet/leaflet.css';
-    stylesheet.addEventListener('load', loaded, { once: true });
-    stylesheet.addEventListener('error', loaded, { once: true });
-    const script = document.createElement('script');
-    script.src = 'vendor/leaflet/leaflet.js';
-    script.addEventListener('load', loaded, { once: true });
-    script.addEventListener(
-      'error',
-      () => {
-        script.remove();
-        stylesheet.remove();
-        leafletPromise = undefined;
-        resolve();
-      },
-      { once: true },
-    );
-    document.head.append(stylesheet, script);
-  });
+    // Load the stylesheet first so Leaflet measures the initialized layout.
+    try {
+      await loadAsset(stylesheet);
+      if (!window.L) {
+        const script = document.createElement('script');
+        script.src = 'vendor/leaflet/leaflet.js';
+        await loadAsset(script);
+      }
+      if (!window.L) throw new Error('Leaflet indisponible.');
+      leafletReady = true;
+    } catch {
+      stylesheet.remove();
+      leafletPromise = undefined;
+    }
+  })();
   return leafletPromise;
 }
 
-// Crée la carte une seule fois ; `onMove` est rappelé quand la zone visible change.
-export function initMap(onMove) {
-  if (map) return;
-  if (!window.L) {
-    $('market-map').innerHTML =
-      '<p class="notice">La carte est indisponible. Les statistiques et le tableau restent accessibles.</p>';
-    return;
-  }
-  map = L.map('market-map', { scrollWheelZoom: true }).setView(CENTER, 11);
-  L.tileLayer(TILES, {
+function setMapStatus(message, retry) {
+  const mapElement = $('market-map');
+  mapElement.dataset.tileState = message.state;
+  $('map-status').textContent = message.text;
+  const button = $('map-retry');
+  button.hidden = !retry;
+  button.onclick = retry ?? null;
+}
+
+function addTiles() {
+  let failures = 0;
+  let timer;
+  const tiles = L.tileLayer(TILES, {
     maxZoom: 19,
     attribution:
       '© <a href="https://www.ign.fr/" target="_blank" rel="noopener">IGN</a> · Plan IGN',
-  }).addTo(map);
+  });
+  const retry = () => tiles.redraw();
+  const showFailure = () =>
+    setMapStatus(
+      {
+        state: 'error',
+        text: 'Le fond IGN n’a pas pu se charger entièrement. Les données du marché restent accessibles.',
+      },
+      retry,
+    );
+  tiles.on('loading', () => {
+    failures = 0;
+    clearTimeout(timer);
+    setMapStatus({ state: 'loading', text: 'Chargement du fond IGN…' });
+    timer = setTimeout(showFailure, MAP_TIMEOUT);
+  });
+  tiles.on('tileerror', () => failures++);
+  tiles.on('load', () => {
+    clearTimeout(timer);
+    if (failures) showFailure();
+    else setMapStatus({ state: 'ready', text: '' });
+  });
+  tiles.addTo(map);
+}
+
+// The map stays mounted when switching tabs and is resized when shown again.
+export function initMap(onMove, onReady) {
+  if (map) {
+    map.invalidateSize();
+    return;
+  }
+  if (!leafletReady) {
+    setMapStatus(
+      {
+        state: 'error',
+        text: 'La carte est indisponible. Les statistiques et le tableau restent accessibles.',
+      },
+      async () => {
+        setMapStatus({ state: 'loading', text: 'Chargement de la carte…' });
+        await loadLeaflet();
+        if ($('market').hidden) return;
+        initMap(onMove, onReady);
+        if (map) onReady();
+      },
+    );
+    return;
+  }
+  map = L.map('market-map', { scrollWheelZoom: true }).setView(CENTER, 11);
+  addTiles();
   layer = L.layerGroup().addTo(map);
   map.on('moveend', onMove);
   map.invalidateSize();

@@ -101,9 +101,9 @@ function drawTrend() {
     box.textContent = 'Pas assez de ventes par mois pour tracer une courbe avec ces filtres.';
     return;
   }
-  const W = 600,
-    H = 220,
-    pad = { l: 64, r: 16, t: 16, b: 34 },
+  const W = Math.max(220, Math.min(560, box.clientWidth || 560)),
+    H = W < 400 ? 180 : 220,
+    pad = { l: 54, r: 12, t: 16, b: 34 },
     months = series.map(m => m.month),
     values = points.map(m => m.median),
     lo = Math.min(...values) * 0.95,
@@ -117,7 +117,7 @@ function drawTrend() {
     ticks
       .map(
         v =>
-          `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="axis" x="${pad.l - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${num(v)}</text>`,
+          `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="axis" x="${pad.l - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${num(v)} €</text>`,
       )
       .join('') +
     `<polyline class="trend-line" points="${line}"/>` +
@@ -160,10 +160,11 @@ function drawHistogram() {
     $('market-hist').textContent = 'Aucune vente pour ces filtres.';
     return;
   }
-  const max = Math.max(...values),
-    step = Math.ceil(max / 10) || 1,
-    counts = Array(10).fill(0);
-  values.forEach(v => counts[Math.min(9, Math.floor(v / step))]++);
+  const binCount = $('market-hist').clientWidth < 420 ? 5 : 10,
+    max = Math.max(...values),
+    step = Math.ceil(max / binCount) || 1,
+    counts = Array(binCount).fill(0);
+  values.forEach(v => counts[Math.min(binCount - 1, Math.floor(v / step))]++);
   const largest = Math.max(...counts);
   $('market-hist').setAttribute(
     'aria-label',
@@ -262,13 +263,36 @@ export function initMarket(towns) {
   segmented($('map-color'));
   segmented($('hist-measure'));
   applyMarketLink();
+  for (const id of ['ranking-scroll', 'sales-scroll']) {
+    const hint = $(id);
+    const wrap = hint.nextElementSibling;
+    const observer = new ResizeObserver(() => {
+      if (!wrap.clientWidth) return;
+      hint.hidden = wrap.scrollWidth <= wrap.clientWidth + 1;
+      wrap.tabIndex = hint.hidden ? -1 : 0;
+    });
+    observer.observe(wrap);
+    observer.observe(wrap.querySelector('table'));
+  }
+  for (const [id, draw] of [
+    ['market-trend', drawTrend],
+    ['market-hist', drawHistogram],
+  ]) {
+    let width;
+    new ResizeObserver(([entry]) => {
+      const next = entry.contentRect.width;
+      if (!next || next === width) return;
+      width = next;
+      draw();
+    }).observe($(id));
+  }
 }
 
 // Appelé quand l'onglet Marché s'ouvre : prépare la carte puis dessine tout.
 export function showMarket() {
   initMap(() => {
     if ($('visible-only').checked) renderMarket();
-  });
+  }, renderMarket);
   renderMarket();
 }
 

@@ -1676,9 +1676,6 @@ tbody tr:last-child td {
     font-size: var(--text-xs);
     line-height: 1.3;
   }
-  .hist-bin:nth-child(2n) span:last-child {
-    visibility: hidden;
-  }
   .history-list li {
     grid-template-columns: 1fr;
   }
@@ -1772,7 +1769,9 @@ tbody tr:last-child td {
 }
 
 /* Responsive audit: keep the market controls inside the viewport. */
-.filters > label:has(#map-color) { min-width: 0; }
+.filters > label:has(#map-color) {
+  min-width: 0;
+}
 .filters > label:has(#map-color) .segmented {
   display: flex;
   flex-wrap: wrap;
@@ -1789,16 +1788,103 @@ tbody tr:last-child td {
   overflow-wrap: anywhere;
 }
 @media (max-width: 760px) {
-  .site-header .bar { min-width: 0; }
-  .site-nav { min-width: 0; scrollbar-width: thin; }
-  .site-nav a { flex: 1 1 auto; min-width: 0; padding-inline: 8px; justify-content: center; }
-  .filters > label:has(#map-color) .segmented button { flex-basis: calc(50% - 2px); }
-  #map-legend, #map-legend .scale { min-width: 0; }
-  #map-legend .scale { flex-wrap: wrap; max-width: 100%; }
-  #map-legend .ramp { max-width: 100%; }
-  .table-wrap { max-width: 100%; scrollbar-width: thin; }
+  .site-header .bar {
+    min-width: 0;
+  }
+  .site-nav {
+    min-width: 0;
+    scrollbar-width: thin;
+  }
+  .site-nav a {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 8px;
+    justify-content: center;
+  }
+  .filters > label:has(#map-color) .segmented button {
+    flex-basis: calc(50% - 2px);
+  }
+  #map-legend,
+  #map-legend .scale {
+    min-width: 0;
+  }
+  #map-legend .scale {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  #map-legend .ramp {
+    max-width: 100%;
+  }
+  .table-wrap {
+    max-width: 100%;
+    scrollbar-width: thin;
+  }
 }
 @media (max-width: 360px) {
-  .site-nav a { font-size: 0.75rem; padding-inline: 4px; }
-  .filters input[type='date'] { min-width: 0; width: 100%; font-size: 0.75rem; }
+  .site-nav a {
+    font-size: 0.75rem;
+    padding-inline: 4px;
+  }
+  .filters input[type='date'] {
+    min-width: 0;
+    width: 100%;
+    font-size: 0.75rem;
+  }
+}
+
+/* The inner region scrolls; prices retain their complete value and unit. */
+.table-scroll-hint {
+  margin-block: 0 8px;
+}
+.table-wrap[tabindex='0']:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+#map-status:empty {
+  display: none;
+}
+#map-status:not(:empty),
+#map-retry {
+  margin: 8px 12px;
+}
+#map-legend .scale span {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  #map-legend .scale {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    width: 100%;
+    gap: 6px;
+  }
+  #map-legend .ramp {
+    width: 100%;
+    min-width: 18px;
+  }
+  #map-legend .legend-note {
+    margin-left: 0;
+  }
+  #statistiques .table-wrap th,
+  #statistiques .table-wrap td {
+    padding-inline: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  #statistiques .section-head label:has(#hist-measure) {
+    width: 100%;
+    min-width: 0;
+  }
+  #statistiques .section-head label:has(#hist-measure) .segmented {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    min-width: 0;
+  }
+  #statistiques .section-head label:has(#hist-measure) button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 6px;
+    white-space: normal;
+  }
 }

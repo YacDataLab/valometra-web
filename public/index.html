@@ -458,6 +458,8 @@
 <div class="map-wrap">
 <div id="market-map" aria-label="Carte des ventes immobilières">
 </div>
+<p id="map-status" class="hint" role="status"></p>
+<button type="button" class="secondary" id="map-retry" hidden>Recharger la carte</button>
 <div id="map-legend" aria-live="polite">
 </div>
 </div>
@@ -491,7 +493,8 @@
 </select>
 </label>
 </div>
-<div id="market-hist" class="histogram" role="img">
+<p class="hint" id="hist-note">Hauteur des barres : nombre de ventes. Axe horizontal : bornes des tranches.</p>
+<div id="market-hist" class="histogram" role="img" aria-describedby="hist-note">
 </div>
 </div>
 <div class="panel">
@@ -514,7 +517,8 @@
 </div>
 </div>
 <p class="hint">Selon vos filtres, hors commune. En dessous de 10 ventes, la médiane est trop fragile : la commune est signalée et classée en dernier. Cliquez sur une commune pour la filtrer.</p>
-<div class="table-wrap ranking-wrap">
+<p class="hint table-scroll-hint" id="ranking-scroll" hidden>Faites défiler le tableau horizontalement pour voir toutes les colonnes.</p>
+<div class="table-wrap ranking-wrap" role="region" aria-label="Classement des communes" aria-describedby="ranking-scroll">
 <table>
 <thead>
 <tr>
@@ -534,7 +538,8 @@
 <span id="table-count" class="hint">
 </span>
 </div>
-<div class="table-wrap">
+<p class="hint table-scroll-hint" id="sales-scroll" hidden>Faites défiler le tableau horizontalement pour voir toutes les colonnes.</p>
+<div class="table-wrap" role="region" aria-label="Ventes sélectionnées" aria-describedby="sales-scroll">
 <table>
 <thead>
 <tr>
