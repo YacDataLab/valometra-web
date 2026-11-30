@@ -124,3 +124,24 @@ Deux polices, Plus Jakarta Sans (titres) et Inter (texte), sont hébergées dans
 `npm test` reconstruit le Worker, puis vérifie les droits sur les demandes, le retour anonyme, les en-têtes de sécurité, les fonctions d'affichage (`public/js/format.js`), la cohérence des constantes, les contrastes WCAG des deux thèmes, l'accessibilité statique des pages, le manifeste et des estimations de référence (le code Python embarqué du Worker est exécuté tel quel). Les contrôles d'accessibilité sont statiques : ils ne remplacent pas un essai au lecteur d'écran.
 
 Contrôle de performance manuel, sur un profil mobile avec cache désactivé : relever les entrées Performance `valometra-formulaire` au chargement et `valometra-estimation` à la première estimation valide. Dans l'onglet Réseau, vérifier que Pyodide et les modèles attendent une estimation, que Leaflet attend l'onglet marché, et que `market.json` n'est chargé qu'au premier usage du marché ou de l'estimation.
+
+### Audit visuel avec Playwright
+
+```sh
+npm ci
+npx playwright install chromium
+npm run test:visual
+```
+
+La suite démarre un serveur statique local et couvre les quatre écrans à
+320, 390, 768 et 1440 px. Les tests interceptent les tuiles IGN pour simuler
+le chargement, la panne et la reprise. Le rapport HTML est dans
+`playwright-report/`. Les échecs conservent une trace et une capture.
+
+Pour comparer deux révisions déjà servies localement, exécuter cette commande
+pour chacune avec son URL et un dossier de sortie distinct. Ce mode utilise `curl` pour récupérer
+le vrai fond IGN et attend l’issue du chargement des tuiles avant la capture.
+
+```sh
+node tests/e2e/capture-audit.mjs http://127.0.0.1:18728 /tmp/valometra-captures
+```
