@@ -16,5 +16,8 @@
   },
   "engines": {
     "node": "24.x"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
   }
 }
