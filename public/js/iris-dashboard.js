@@ -1,99 +1,152 @@
 import { $ } from './dom.js';
 import { frDate, money, num } from './format.js';
-import { highlightIris } from './map.js';
-import { irisKpis, MIN_IRIS_SALES } from './market-iris.js';
+import { focusIris, highlightIris, initMap } from './map.js';
+import {
+  compareMedian,
+  createIrisIndex,
+  irisPeriod,
+  PRICE_BREAKS,
+  summarizeSales,
+} from './market-iris.js';
+import { readJson, state } from './store.js';
 
-const picker = $('iris-picker');
-const detail = $('iris-summary');
-const heading = $('iris-heading');
-let selectedIrisCode = '';
-let stats = new Map();
-let codes = [];
-let period = [];
+const from = $('atlas-from');
+const to = $('atlas-to');
+const toggle = $('atlas-toggle');
+let loading, index, sales, selectedIris, reference;
+let initialized = false;
 
-export function setIrisDashboard(active, coverage) {
-  $('iris-dashboard').hidden = !active;
-  if (!active) {
-    selectedIrisCode = '';
-    detail.hidden = true;
-    return;
+function setExpanded(expanded) {
+  toggle.setAttribute('aria-expanded', String(expanded));
+  toggle.textContent = expanded ? 'Réduire' : 'Développer';
+  $('atlas-body').hidden = !expanded;
+}
+
+toggle.onclick = () => setExpanded(toggle.getAttribute('aria-expanded') === 'false');
+
+function selectIris(code) {
+  selectedIris = code;
+  highlightIris(code);
+  setExpanded(true);
+  render();
+}
+
+function distributionLabel(position) {
+  const low = PRICE_BREAKS[position - 1];
+  const high = PRICE_BREAKS[position];
+  if (!low) return 'Moins de ' + num(high) + ' €';
+  if (!high) return num(low) + ' € et plus';
+  return num(low) + ' à moins de ' + num(high) + ' €';
+}
+
+function render() {
+  const period = [from.value, to.value];
+  const result = selectedIris
+    ? summarizeSales(index.get(selectedIris) ?? [], ...period)
+    : reference;
+  $('iris-heading').textContent = selectedIris
+    ? 'IRIS ' + selectedIris
+    : 'Vue générale de Grenoble';
+  $('iris-close').hidden = !selectedIris;
+  $('atlas-instruction').hidden = Boolean(selectedIris);
+  const median = result.median === null ? '—' : money(result.median) + '/m²';
+  $('iris-median').textContent = median;
+  $('iris-count').textContent = num(result.count);
+  const periodLabel = 'Du ' + frDate(from.value) + ' au ' + frDate(to.value);
+  $('atlas-announcement').textContent =
+    $('iris-heading').textContent +
+    '. ' +
+    periodLabel +
+    '. ' +
+    num(result.count) +
+    ' ventes. ' +
+    (result.median === null ? 'Prix médian indisponible.' : 'Prix médian : ' + median);
+  const insufficient = $('iris-result-status');
+  insufficient.hidden = result.median !== null;
+  insufficient.textContent = result.count
+    ? 'Échantillon insuffisant pour le prix médian.'
+    : 'Aucune vente disponible.';
+  $('atlas-area').textContent = result.area === null ? '—' : num(result.area) + ' m²';
+  const difference = selectedIris ? compareMedian(result.median, reference.median) : null;
+  $('atlas-comparison-card').hidden = !selectedIris;
+  $('atlas-comparison').textContent =
+    difference === null
+      ? '—'
+      : new Intl.NumberFormat('fr-FR', {
+          maximumFractionDigits: 1,
+          signDisplay: 'exceptZero',
+          style: 'percent',
+        }).format(difference / 100);
+  $('atlas-distribution-empty').hidden = Boolean(result.distribution.length);
+  $('atlas-distribution').replaceChildren(
+    ...result.distribution.map((bin, position) => {
+      const row = document.createElement('li');
+      const label = document.createElement('span');
+      label.textContent = distributionLabel(position);
+      const value = document.createElement('span');
+      value.textContent = num(bin.count) + ' · ' + bin.percent + ' %';
+      const bar = document.createElement('progress');
+      bar.max = result.count;
+      bar.value = bin.count;
+      bar.setAttribute('aria-hidden', 'true');
+      row.append(label, value, bar);
+      return row;
+    }),
+  );
+}
+
+function updatePeriod(event) {
+  for (const field of [from, to])
+    field.value = [
+      field.min,
+      field.value || (field === from ? field.min : field.max),
+      field.max,
+    ].sort()[1];
+  if (from.value > to.value) {
+    const other = event?.target === to ? from : to;
+    other.value = event.target.value;
   }
-  period = coverage;
-  $('iris-load-status').textContent = 'Chargement des zones IRIS…';
+  reference = summarizeSales(sales, from.value, to.value);
+  render();
 }
 
-function renderSelection() {
-  picker.value = selectedIrisCode;
-  highlightIris(selectedIrisCode);
-  detail.hidden = !selectedIrisCode;
-  $('iris-load-status').textContent = selectedIrisCode
-    ? ''
-    : 'Sélectionnez un IRIS sur la carte ou dans la liste.';
-  if (!selectedIrisCode) return;
-
-  const { irisCode, periodStart, periodEnd, saleCount, medianPricePerM2, status, sourceLabel } =
-    irisKpis(selectedIrisCode, stats, period);
-  heading.textContent = 'IRIS ' + irisCode;
-  $('iris-period').textContent = periodStart
-    ? 'Du ' + frDate(periodStart) + ' au ' + frDate(periodEnd)
-    : 'Aucune période couverte par ces filtres';
-  $('iris-count').textContent = num(saleCount);
-  $('iris-median').textContent = medianPricePerM2 === null ? '—' : money(medianPricePerM2) + '/m²';
-  $('iris-result-status').textContent =
-    status === 'empty'
-      ? 'Aucune vente disponible.'
-      : 'Échantillon insuffisant. La médiane s’affiche à partir de ' + MIN_IRIS_SALES + ' ventes.';
-  $('iris-result-status').hidden = status === 'ready';
-  $('iris-source-label').textContent = sourceLabel;
-}
-
-function select(code) {
-  if (!codes.includes(code) && code !== '') return;
-  selectedIrisCode = code;
-  renderSelection();
-}
-
-export const irisView = {
-  select,
-  ready(nextCodes, nextStats) {
-    stats = nextStats;
-    if (picker.disabled || codes.join() !== nextCodes.join()) {
-      picker.replaceChildren(
-        new Option('Sélectionner un IRIS', ''),
-        ...nextCodes.map(code => new Option('IRIS ' + code, code)),
-      );
-    }
-    codes = nextCodes;
-    picker.disabled = false;
-    if (!codes.includes(selectedIrisCode)) selectedIrisCode = '';
-    renderSelection();
-    $('market-iris-rows').replaceChildren(
-      ...codes.map(code => {
-        const { count = 0, median = null } = stats.get(code) ?? {};
-        const row = document.createElement('tr');
-        const label = document.createElement('th');
-        label.scope = 'row';
-        label.textContent = code;
-        row.append(label);
-        row.insertCell().textContent = num(count);
-        row.insertCell().textContent =
-          median === null ? 'Données insuffisantes' : money(median) + '/m²';
-        return row;
-      }),
-    );
-    $('market-iris-details').hidden = false;
-  },
-  error() {
-    detail.hidden = true;
-    picker.disabled = true;
-    $('market-iris-details').hidden = true;
-    $('iris-load-status').textContent =
-      'Données IRIS indisponibles. Changez de mode de carte puis réessayez.';
-  },
+from.onchange = to.onchange = updatePeriod;
+$('iris-close').onclick = () => {
+  const previous = selectedIris;
+  selectIris(null);
+  focusIris(previous);
 };
 
-picker.addEventListener('change', () => select(picker.value));
-$('iris-close').addEventListener('click', () => {
-  select('');
-  picker.focus();
-});
+export function showMarketError() {
+  $('atlas-status').textContent =
+    'Données ou carte indisponibles. Rouvrez l’onglet Marché pour réessayer.';
+}
+
+export async function showMarket() {
+  $('atlas-status').textContent = 'Chargement des données…';
+  try {
+    loading ??= readJson('data/iris-grenoble-carte.geojson');
+    const contours = await loading;
+    if ($('market').hidden) return;
+    if (!initialized) {
+      index = createIrisIndex(contours)(state.market);
+      sales = [...index.values()].flat();
+      const [start, end] = irisPeriod(sales);
+      if (!start || !end) throw new Error('Données indisponibles.');
+      for (const field of [from, to]) {
+        field.min = start;
+        field.max = end;
+      }
+      from.value = start;
+      to.value = end;
+      initialized = true;
+    }
+    initMap(contours, selectIris);
+    $('atlas-data').hidden = false;
+    $('atlas-status').textContent = '';
+    updatePeriod();
+  } catch {
+    loading = undefined;
+    showMarketError();
+  }
+}

@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { parseMarket } from '../public/js/format.js';
-import { createIrisSummary, irisKpis, irisPeriod } from '../public/js/market-iris.js';
+import {
+  compareMedian,
+  createIrisSummary,
+  irisPeriod,
+  summarizeSales,
+} from '../public/js/market-iris.js';
 import { decodeMarket } from '../public/js/store.js';
 
 const contours = JSON.parse(
@@ -58,22 +63,38 @@ test('les ventes réelles couvrent Grenoble et la couche peut être partagée', 
 });
 
 test('le panneau distingue zéro vente, neuf ventes et le seuil de dix', () => {
-  const code = '381850101';
   const period = irisPeriod(market, '2026-01-01', '2027-01-01');
   assert.deepEqual(period, ['2026-01-01', '2026-06-30']);
   assert.deepEqual(irisPeriod(market, '2026-07-01', ''), [null, null]);
-  for (const [count, median, status] of [
-    [0, null, 'empty'],
-    [9, null, 'insufficient'],
-    [10, 2500, 'ready'],
-  ]) {
-    const stats = count ? new Map([[code, { count, median }]]) : new Map();
-    const kpis = irisKpis(code, stats, period);
-    assert.deepEqual(
-      [kpis.saleCount, kpis.medianPricePerM2, kpis.status, kpis.periodStart],
-      [count, median, status, '2026-01-01'],
-    );
-  }
+  const ratios = [1000, 2499, 2500, 3000, 3499, 3500, 4000, 4499, 4500, 7000];
+  const rows = ratios.map((value, i) => ({
+    price: value * (i + 20),
+    surface: i + 20,
+    date: '2026-01-01',
+  }));
+  const next = { ...rows[0], date: '2026-07-01' };
+  const full = summarizeSales([...rows, next], ...period);
+  assert.deepEqual(full, {
+    count: 10,
+    median: 3499.5,
+    area: 24.5,
+    distribution: [
+      { count: 2, percent: 20 },
+      { count: 3, percent: 30 },
+      { count: 3, percent: 30 },
+      { count: 2, percent: 20 },
+    ],
+  });
+  assert.equal(summarizeSales(rows.slice(1), ...period).median, null);
+  assert.deepEqual(summarizeSales(rows.slice(1), ...period).distribution, []);
+  assert.equal(summarizeSales(rows, '2026-05-01', '2026-06-30').count, 0);
+  assert.equal(compareMedian(null, 3000), null);
+  assert.equal(compareMedian(3750, 3000), 25);
+  const rounded = summarizeSales([...rows, rows[0]], ...period).distribution;
+  assert.equal(
+    rounded.reduce((sum, bin) => sum + bin.percent, 0),
+    100,
+  );
 });
 
 test('une vente sur une frontière reste sans affectation', () => {

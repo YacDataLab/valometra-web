@@ -16,7 +16,7 @@ Ce fichier s'applique à l'ensemble du dépôt. Il sert de carte pour trouver le
 | Site statique et pages | `public/index.html`, `public/style.css`, `public/js/` ; autres pages dans `public/*.html` |
 | Navigation et état partagé | `public/js/app.js`, `public/js/store.js`, `public/js/config.js` |
 | Estimation dans le navigateur | `public/js/estimate.js`, `public/js/engine.js`, `public/js/inference-worker.js`, artefacts dans `public/models/` |
-| Explorateur du marché | `public/js/market.js` (filtres, chiffres, graphiques et tableau), `public/js/map.js` (Leaflet et rendu de la carte) |
+| Marché et Statistiques | `public/js/iris-dashboard.js` (panneau IRIS), `public/js/map.js` (Leaflet), `public/js/market.js` (filtres, tableau et export de Statistiques) |
 | Zones IRIS | `public/js/market-iris.js` (agrégation), `public/js/iris.js` (point dans polygone), `public/data/iris-grenoble-carte.geojson`, `tests/market-iris.test.mjs` |
 | Données publiques | `public/data/market.json`, `metadata.json`, fichiers IRIS et Filosofi ; format et chargement dans `public/js/store.js` |
 | Import et schéma de données | `scripts/build_dataviz.py`, `scripts/export_dataviz_sql.py`, `data-platform/schema.sql`, `docs/dataviz-data.md`, `tests/dataviz_data.py` |
@@ -38,8 +38,8 @@ L'estimation CatBoost utilise Pyodide dans le navigateur ; le Worker Cloudflare 
 
 ## Carte, chiffres et données
 
-- La vue IRIS actuelle concerne Grenoble (`38185`) : le mode `iris` utilise les contours `iris-grenoble-carte.geojson`, associe les ventes géolocalisées aux polygones et calcule une médiane des prix par m². Dans `market-iris.js`, le résultat est masqué sous `MIN_IRIS_SALES = 10`. Vérifier le code et le test avant de changer ces choix.
-- L'explorateur actuel affiche aussi des ventes regroupées par coordonnées, une légende, des filtres, une courbe et un tableau. Pour une nouvelle vue, vérifier l'interaction avec les filtres et le mode de carte existants.
+- La vue IRIS actuelle concerne Grenoble (`38185`) : la carte utilise les contours `iris-grenoble-carte.geojson`, associe les ventes géolocalisées aux polygones et calcule une médiane des prix par m². Dans `market-iris.js`, le résultat est masqué sous `MIN_IRIS_SALES = 10`. Vérifier le code et le test avant de changer ces choix.
+- Marché affiche uniquement les contours IRIS. Les filtres de transactions, la courbe, le tableau et l’export sont dans Statistiques.
 - Ne pas confondre `public/data/market.json`, utilisé par l'interface, avec le schéma/import DVF de `data-platform/`. Lire `docs/dataviz-data.md` pour la source, la couverture et le grain. Une mutation peut contenir plusieurs lignes, locaux ou parcelles : ne jamais compter son montant plusieurs fois ou l'attribuer automatiquement à un seul bien.
 - Avant d'ajouter un KPI, expliciter population, dates, unité, grain, exclusions, traitement des valeurs absentes, rattachement géographique et seuil de fiabilité. Prévoir des cas tests calculables à la main. Ne pas inventer une colonne, une API ou une statistique absente des sources.
 - Conserver les rues et libellés lisibles sur le Plan IGN : privilégier des contours IRIS et un remplissage suffisamment transparent si une zone doit être colorée. Contrôler le rendu sur la carte réelle.

@@ -137,8 +137,9 @@ Le même en-tête et pied de page sont répétés dans chaque page ; ils sont g�
 | `address.js` | Saisie d'adresse : suggestions IGN, sélection, requêtes annulables |
 | `enrichment.js` | Rapprochement BDNB et ADEME par identifiant BAN exact, choix du bâtiment et du DPE |
 | `form-flow.js` | Mode DPE du formulaire (sans / saisi / confirmé) |
-| `market.js` | Filtres, statistiques, histogramme, courbe, classement, tableau, export CSV |
-| `map.js` | Leaflet à la demande, échelle de couleurs, légende |
+| `market.js` | Page Statistiques : filtres, histogramme, courbe, classement, tableau et export CSV |
+| `map.js` | Leaflet à la demande, contours IGN et activation directe des IRIS |
+| `iris-dashboard.js` et `market-iris.js` | [Vue Marché](marche-immersif.md) : sélection cartographique, période, panneau et agrégations |
 | `history.js` | Historique local sur consentement (`localStorage`) et comparaison de deux biens |
 | `ui.js` | Contrôle segmenté et liste personnalisée (le `<select>` reste la source de vérité) |
 

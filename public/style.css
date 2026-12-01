@@ -27,7 +27,6 @@
 :root {
   color-scheme: light;
   --ink: var(--vm-texte);
-  --iris-active-outline: var(--vm-color-cuivre-700);
   --muted: var(--vm-texte-secondaire);
   --line: var(--vm-bordure);
   /* Teintes de la charte qui s'inversent en thème sombre. */
@@ -1252,79 +1251,6 @@ details[open] > summary::after {
 }
 
 /* 6 · Marché */
-.market-layout {
-  display: flex;
-  flex-direction: column;
-  gap: clamp(16px, 2.6vw, 24px);
-}
-/* Téléphone : filtres, statistiques, carte, puis graphiques et tableau, dans cet ordre. */
-@media (max-width: 959px) {
-  .market-layout .market-side,
-  .market-layout .market-content {
-    display: contents;
-  }
-  .market-content > * {
-    order: 3;
-  }
-  .market-content > .stats {
-    order: 1;
-  }
-  .map-column {
-    order: 2;
-  }
-}
-/* Ordinateur : filtres et résultats à gauche, carte fixe à droite et très grande. */
-@media (min-width: 960px) {
-  /* Le tableau de bord s'étend presque jusqu'aux bords de la fenêtre (marge de 24 px), sans espace en haut ni en bas. */
-  .market-layout {
-    display: grid;
-    grid-template-columns: minmax(280px, 0.6fr) minmax(0, 1.4fr);
-    align-items: start;
-    margin-inline: calc(-1 * clamp(0px, (100vw - var(--page)) / 2 + 16px, 360px));
-    padding-block: 16px;
-  }
-  .site-content:has(> #market:not([hidden])) {
-    padding-bottom: 0;
-  }
-  /* Vue Marché : pas de pied de page, la carte occupe l'écran. */
-  body:has(#market:not([hidden])) .site-footer {
-    display: none;
-  }
-  .market-side {
-    display: flex;
-    flex-direction: column;
-    gap: clamp(16px, 2.6vw, 24px);
-    min-width: 0;
-  }
-  .filters > label:has(#map-color) {
-    grid-column: auto;
-  }
-  /* Colonne étroite : les chiffres des statistiques restent dans leur carte. */
-  .market-content .stat b {
-    font-size: 1.375rem;
-  }
-  .map-column {
-    align-self: stretch;
-    min-width: 0;
-  }
-  /* Carte pleine hauteur : elle occupe toute la hauteur sous l'en-tête. */
-  .map-column .map-wrap {
-    position: sticky;
-    top: calc(var(--header-h) + 16px);
-    display: flex;
-    flex-direction: column;
-    height: calc(100vh - var(--header-h) - 32px);
-    min-height: 460px;
-  }
-  .map-column #market-map {
-    flex: 1 1 auto;
-    height: auto;
-    min-height: 0;
-  }
-  .map-column #map-legend {
-    flex: none;
-  }
-}
 .filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -1379,54 +1305,6 @@ details[open] > summary::after {
 .stat span {
   color: var(--muted);
   font-size: var(--text-sm);
-}
-.map-wrap {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--vm-radius-lg);
-  background: var(--vm-surface);
-  box-shadow: var(--vm-shadow-1);
-}
-#market-map {
-  z-index: 0;
-  height: clamp(460px, 88vh, 1000px);
-}
-html[data-vm-theme='sombre'] #market-map .leaflet-tile-pane {
-  filter: brightness(0.82) contrast(1.05);
-}
-#map-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 24px;
-  padding: 12px 18px;
-  font-size: var(--text-xs);
-}
-#map-legend .scale {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-#map-legend .ramp {
-  width: clamp(120px, 20vw, 220px);
-  height: 10px;
-  border-radius: var(--vm-radius-full);
-}
-#map-legend .legend-note {
-  margin-left: auto;
-  color: var(--muted);
-}
-.leaflet-container {
-  font-family: var(--vm-font-family-body);
-}
-.leaflet-popup-content {
-  max-height: 280px;
-  overflow-y: auto;
-  font-size: var(--text-sm);
-}
-.popup-sale {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
 }
 .histogram {
   display: flex;
@@ -1775,87 +1653,241 @@ tbody tr:last-child td {
   }
 }
 
-.iris-dashboard {
-  min-width: 0;
-  display: grid;
-  gap: 12px;
+/* La vue Marché occupe l'espace sous la navigation commune. */
+.site-content:has(> #market:not([hidden])) {
+  max-width: none;
+  padding: 0;
 }
-.iris-dashboard p,
-.iris-dashboard h2,
-.iris-dashboard h3,
-.iris-dashboard dl {
-  margin: 0;
-}
-.iris-header {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-  color: var(--heading);
-  font-weight: 700;
-}
-.iris-dashboard label {
-  margin: 0;
-}
-#iris-load-status:empty {
+body:has(#market:not([hidden])) .site-footer {
   display: none;
 }
-#iris-summary {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
+.market-atlas {
+  position: relative;
+  height: calc(100dvh - var(--header-h));
+  min-height: 480px;
+  isolation: isolate;
+  background: #d7dad8;
 }
-.iris-summary-head {
+#market-map {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  font-family: var(--vm-font-family-body);
+}
+#market-map .leaflet-interactive:focus-visible {
+  outline: none;
+  stroke: #1457a1;
+  stroke-width: 3px;
+  stroke-opacity: 1;
+}
+#market-map .leaflet-control-zoom {
+  border: 0;
+  box-shadow: 0 2px 8px #0003;
+}
+.market-drawer {
+  position: absolute;
+  inset: 8px auto 8px 8px;
+  display: flex;
+  flex-direction: column;
+  width: clamp(320px, 28vw, 378px);
+  background: #20262b;
+  color: #f0f3f5;
+  box-shadow: 6px 0 20px #0002;
+  color-scheme: dark;
+  border: 1px solid #485259;
+  border-radius: 12px;
+}
+.market-drawer:has(#atlas-toggle[aria-expanded='false']) {
+  bottom: auto;
+}
+.market-drawer :is(h1, h2, h3, p, dl, dd) {
+  margin: 0;
+  color: inherit;
+}
+.atlas-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 18px 16px 14px;
+  border-bottom: 1px solid #485259;
+}
+.atlas-header h1 {
+  margin-top: 4px;
+  font-size: 1.35rem;
+}
+.market-drawer .atlas-brand {
+  color: #bad1dc;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+.atlas-brand span {
+  color: #f3a77c;
+}
+.market-drawer button {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid #68757f;
+  border-radius: 6px;
+  background: #293238;
+  color: #f0f3f5;
+  font-size: 0.75rem;
+}
+.atlas-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.atlas-context {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.iris-period {
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.iris-dashboard .iris-kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr));
   gap: 8px;
-  margin-block: 12px;
 }
-.iris-kpis div {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: center;
-  padding: 10px 6px;
-  text-align: center;
-  background: var(--tone-50);
-  border-radius: var(--vm-radius-lg);
+.atlas-context h2 {
+  font-size: 1rem;
 }
-.iris-kpis dt {
-  color: var(--muted);
-  font-size: var(--text-xs);
+#atlas-status:empty {
+  display: none;
 }
-.iris-kpis dd {
+#atlas-instruction,
+#iris-result-status,
+#atlas-distribution-empty,
+.atlas-sources {
+  color: #c4cfd5;
+  font-size: 0.8125rem;
+}
+.atlas-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+  margin: 0 0 12px;
+  border: 0;
+}
+.atlas-dates legend {
+  margin-bottom: 5px;
+  font-size: 0.8125rem;
+}
+.atlas-dates label {
   margin: 0;
-  color: var(--heading);
+  color: #d6e0e5;
+  font-size: 0.75rem;
+}
+.atlas-dates input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 6px;
+  margin: 0;
+  border-color: #68757f;
+  background: #293238;
+  color: #fff;
+  font-size: 0.8125rem;
+}
+.atlas-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.atlas-kpis > div {
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: #303a41;
+}
+.atlas-kpis dt {
+  color: #d6e0e5;
+  font-size: 0.75rem;
+}
+.market-drawer .atlas-kpis dd {
+  color: #ffd1b6;
+  font-size: 1.25rem;
   font-weight: 700;
-  font-size: clamp(1.025rem, 2vw, 1.375rem);
 }
-.iris-dashboard .iris-source {
-  margin-top: 10px;
+.atlas-section,
+.atlas-sources {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid #485259;
 }
-@media (max-width: 959px) {
-  #market:has(#iris-dashboard:not([hidden])) .map-column {
-    display: contents;
+.atlas-section h3 {
+  margin-bottom: 8px;
+  font-size: 0.9375rem;
+}
+.atlas-distribution {
+  display: grid;
+  gap: 7px;
+  list-style: none;
+}
+.atlas-distribution li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  color: #e0e7eb;
+  font-size: 0.75rem;
+}
+.atlas-distribution progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 6px;
+  accent-color: #efa47b;
+}
+.atlas-sources summary {
+  color: #e0e7eb;
+  cursor: pointer;
+}
+.atlas-sources p {
+  margin-top: 8px;
+}
+@media (max-width: 720px) {
+  .market-atlas {
+    height: calc(100dvh - 106px);
+    min-height: 380px;
   }
-  #market:has(#iris-dashboard:not([hidden])) #market-map {
-    height: clamp(290px, 39svh, 410px);
+  #market-map {
+    margin: 0;
   }
-  #market-iris-details {
-    order: 2;
+  #market-map .leaflet-bottom {
+    bottom: auto;
+    top: 0;
+    right: 42px;
   }
-  #iris-dashboard {
-    order: 1;
+  .market-drawer,
+  .market-drawer:has(#atlas-toggle[aria-expanded='false']) {
+    inset: auto 8px 8px;
+    width: auto;
+    max-height: 50%;
+    overflow: hidden;
+    border: 1px solid #68757f;
+    border-radius: 12px;
   }
-  #market:has(#iris-dashboard:not([hidden])) .filters,
-  #market:has(#iris-dashboard:not([hidden])) #map-note {
-    order: 3;
+  .atlas-header {
+    padding: 10px 12px;
   }
+  .atlas-header h1 {
+    font-size: 1.125rem;
+  }
+  .atlas-body {
+    padding: 10px 12px 14px;
+  }
+}
+.market-drawer .atlas-source-label {
+  margin-top: 12px;
+  color: #c4cfd5;
+  font-size: 0.75rem;
+}
+#atlas-tiles-status {
+  position: absolute;
+  top: 36px;
+  right: 52px;
+  max-width: min(230px, calc(100% - 65px));
+  padding: 4px 8px;
+  margin: 0;
+  border-radius: 6px;
+  background: #fff;
+  color: #20262b;
+  font-size: 0.75rem;
 }
