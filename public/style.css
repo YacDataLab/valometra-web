@@ -614,6 +614,9 @@ textarea {
   flex: 1;
   padding: 0 8px;
 }
+.filters .segmented {
+  flex-wrap: wrap;
+}
 .filters .segmented button {
   flex: 1;
   padding: 0 8px;
@@ -1840,16 +1843,19 @@ tbody tr:last-child td {
 }
 @media (max-width: 959px) {
   #market:has(#iris-dashboard:not([hidden])) .map-column {
-    order: 0;
+    display: contents;
   }
   #market:has(#iris-dashboard:not([hidden])) #market-map {
-    height: clamp(300px, 52svh, 460px);
+    height: clamp(290px, 39svh, 410px);
+  }
+  #market-iris-details {
+    order: 2;
   }
   #iris-dashboard {
     order: 1;
   }
   #market:has(#iris-dashboard:not([hidden])) .filters,
   #market:has(#iris-dashboard:not([hidden])) #map-note {
-    order: 2;
+    order: 3;
   }
 }

@@ -26,3 +26,31 @@ Le panneau reprend l'en-tête, les séparateurs et les cartes compactes de la
 maquette, avec les couleurs Valometra. Les sections évolution, distribution
 et caractéristiques du secteur sont reportées. Les chemins IRIS ont un
 remplissage transparent pour conserver le Plan IGN lisible.
+
+## Essai local et vérifications
+
+Depuis la racine du dépôt, démarrer un serveur statique, puis ouvrir
+`http://127.0.0.1:18743/?couleur=iris#market`.
+
+```sh
+python3 -m http.server 18743 --bind 127.0.0.1 --directory public
+```
+
+Choisir l’IRIS `381850102` avec les filtres par défaut. Le panneau affiche
+3 208 €/m² et 66 ventes. Régler ensuite le prix maximum sur 1 € pour
+vérifier le compteur à zéro et l’absence de médiane.
+
+`npm test` exécute le build, les tests Node et les tests Python existants.
+`npm run format:check` contrôle les fichiers JavaScript et CSS. Le scénario
+navigateur est indépendant de la CI et utilise Playwright sans ajouter de
+dépendance au site. Il nécessite un navigateur Chromium disponible et le
+serveur statique démarré. Avec Playwright déjà installé, exécuter :
+
+```sh
+VALOMETRA_CAPTURES=./captures node tests/iris-dashboard.browser.mjs
+```
+
+`PLAYWRIGHT_MODULE` accepte le chemin absolu de `playwright/index.mjs`,
+`PLAYWRIGHT_CHROMIUM` celui du binaire Chromium et `VALOMETRA_URL`
+l’origine du serveur. Sans `VALOMETRA_CAPTURES`, le scénario ne produit pas
+de captures et ne dépend pas du chargement des tuiles IGN.

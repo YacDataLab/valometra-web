@@ -52,6 +52,7 @@ export function initMap(onMove) {
       '<p class="notice">La carte est indisponible. Les statistiques et le tableau restent accessibles.</p>';
     return;
   }
+  $('market-map').replaceChildren();
   map = L.map('market-map', { scrollWheelZoom: true }).setView(CENTER, 11);
   L.tileLayer(TILES, {
     maxZoom: 19,
@@ -137,6 +138,7 @@ export function drawSales(rows, key, irisView) {
     irisActive = false;
     map.setMaxBounds(null);
     map.setMinZoom(0);
+    map.options.zoomSnap = 1;
     map.invalidateSize({ pan: false });
   }
   $('market-iris-details').hidden = true;
@@ -186,6 +188,7 @@ async function drawIris(rows, version, view) {
       irisActive = true;
       map.invalidateSize({ pan: false });
       const bounds = districts.getBounds();
+      map.options.zoomSnap = 0.25;
       map.setMaxBounds(bounds.pad(0.25));
       map.fitBounds(bounds.pad(0.06), { animate: false, maxZoom: 15 });
       map.setMinZoom(map.getZoom());
