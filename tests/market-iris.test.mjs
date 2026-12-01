@@ -29,8 +29,19 @@ test('les zones utilisent la médiane au m² du lot filtré', () => {
 });
 
 test('les ventes réelles couvrent Grenoble et la couche peut être partagée', () => {
+  const grenoble = market.filter(row => row.code === '38185');
+  const dates = grenoble.map(row => row.date).sort();
+  const codes = contours.features.map(feature => feature.properties.CODE_IRIS);
   const districts = [...createIrisSummary(contours)(market).values()];
-  assert.equal(contours.features.length, 70);
-  assert.ok(districts.filter(district => district.median !== null).length > 40);
+  assert.equal(market.length, 4620);
+  assert.equal(grenoble.length, 2450);
+  assert.deepEqual([dates[0], dates.at(-1)], ['2025-07-01', '2026-06-30']);
+  assert.ok(dates.every(date => /^\d{4}-\d{2}-\d{2}$/.test(date)));
+  assert.equal(codes.length, 70);
+  assert.equal(new Set(codes).size, 70);
+  assert.ok(codes.every(code => /^38185\d{4}$/.test(code)));
+  assert.equal(districts.reduce((sum, district) => sum + district.count, 0), grenoble.length);
+  assert.equal(districts.length, 66);
+  assert.equal(districts.filter(district => district.median !== null).length, 62);
   assert.deepEqual(parseMarket('?couleur=iris'), { couleur: 'iris' });
 });
