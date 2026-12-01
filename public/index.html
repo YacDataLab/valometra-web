@@ -403,38 +403,58 @@
 </header>
 <div id="atlas-body" class="atlas-body">
 <div class="atlas-context">
+<button id="iris-close" type="button" aria-label="Retour à Grenoble" title="Retour à Grenoble" hidden><svg class="icon atlas-back" aria-hidden="true"><use href="icons.svg#i-arrow-right"/></svg></button>
+<svg class="icon atlas-location" aria-hidden="true"><use href="icons.svg#i-building-community"/></svg>
 <h2 id="iris-heading">Vue générale de Grenoble</h2>
-<button id="iris-close" type="button" hidden>Retour à Grenoble</button>
 </div>
 <p id="atlas-status" role="status">Chargement des données…</p>
-<p id="atlas-instruction">Touchez ou cliquez sur une zone IRIS de la carte pour l’explorer.</p>
+<p id="atlas-instruction">Sélectionnez un secteur sur la carte.</p>
 <div id="atlas-data" hidden>
 <fieldset class="atlas-dates">
 <legend>Période des ventes</legend>
 <label>Du <input id="atlas-from" type="date"></label>
 <label>Au <input id="atlas-to" type="date"></label>
 </fieldset>
-
-<div aria-live="polite" aria-atomic="true">
-<p id="atlas-announcement" class="sr-only"></p>
+<p id="atlas-period" class="atlas-period"></p>
+<div role="tablist" aria-label="Indicateurs" class="atlas-tabs">
+<button id="atlas-tab-prix" role="tab" aria-selected="true" aria-controls="atlas-prix">Prix</button>
+<button id="atlas-tab-logements" role="tab" aria-selected="false" aria-controls="atlas-logements" tabindex="-1">Logements</button>
 </div>
-<dl class="atlas-kpis">
+<p id="atlas-announcement" class="sr-only" aria-live="polite"></p>
+<dl class="atlas-kpis atlas-overview">
 <div><dt>Prix médian au m²</dt><dd id="iris-median"></dd></div>
-<div><dt>Ventes du jeu</dt><dd id="iris-count"></dd></div>
+<div class="atlas-ring" id="atlas-below"><dt>Sous la médiane de Grenoble</dt><dd><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="atlas-ring-track" cx="32" cy="32" r="27"/><circle class="atlas-ring-value" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></dd></div>
+<div class="atlas-ring" id="atlas-efficient"><dt>DPE A à C</dt><dd><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="atlas-ring-track" cx="32" cy="32" r="27"/><circle class="atlas-ring-value" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></dd></div>
 </dl>
+<p class="atlas-sample"><strong id="iris-count"></strong> ventes du jeu · <span id="atlas-known"></span></p>
 <p id="iris-result-status" hidden></p>
-<section class="atlas-section" aria-labelledby="atlas-distribution-title">
-<h3 id="atlas-distribution-title">Distribution des prix au m²</h3>
+<p id="atlas-dpe-status" class="atlas-period" hidden>DPE A à C indisponible sous 10 diagnostics valides.</p>
+<div id="atlas-prix" role="tabpanel" aria-labelledby="atlas-tab-prix" tabindex="0">
+<section class="atlas-section">
+<h3>Distribution des prix au m²</h3>
 <ul id="atlas-distribution" class="atlas-distribution"></ul>
 <p id="atlas-distribution-empty" hidden>Données insuffisantes.</p>
 </section>
-<section class="atlas-section" aria-labelledby="atlas-sector-title">
-<h3 id="atlas-sector-title">Indicateurs du secteur</h3>
-<dl class="atlas-kpis">
-<div><dt>Surface médiane vendue</dt><dd id="atlas-area"></dd></div>
-<div id="atlas-comparison-card" hidden><dt>Écart avec Grenoble</dt><dd id="atlas-comparison"></dd></div>
-</dl>
+<section class="atlas-section">
+<h3>Ventes par mois</h3>
+<ul id="atlas-months" class="atlas-distribution"></ul>
+<p id="atlas-months-empty" hidden>Données insuffisantes.</p>
 </section>
+<div id="atlas-comparison-card" class="atlas-section" hidden>Écart avec Grenoble <strong id="atlas-comparison"></strong></div>
+</div>
+<div id="atlas-logements" role="tabpanel" aria-labelledby="atlas-tab-logements" tabindex="0" hidden>
+<section class="atlas-section">
+<h3>Distribution des surfaces</h3>
+<p>Surface médiane <strong id="atlas-area"></strong></p>
+<ul id="atlas-areas" class="atlas-distribution"></ul>
+<p id="atlas-areas-empty" hidden>Données insuffisantes.</p>
+</section>
+<section class="atlas-section">
+<h3>Diagnostics énergétiques</h3>
+<ul id="atlas-dpe" class="atlas-distribution"></ul>
+<p id="atlas-dpe-empty" hidden>Données insuffisantes.</p>
+</section>
+</div>
 <p class="atlas-source-label">Source · Ventes d’appartements du jeu Valometra</p>
 <details class="atlas-sources">
 <summary>Sources et méthode</summary>

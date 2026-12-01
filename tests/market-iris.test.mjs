@@ -7,6 +7,7 @@ import {
   createIrisSummary,
   irisPeriod,
   summarizeSales,
+  sectorMetrics,
 } from '../public/js/market-iris.js';
 import { decodeMarket } from '../public/js/store.js';
 
@@ -82,7 +83,8 @@ test('le panneau distingue zéro vente, neuf ventes et le seuil de dix', () => {
       { count: 2, percent: 20 },
       { count: 3, percent: 30 },
       { count: 3, percent: 30 },
-      { count: 2, percent: 20 },
+      { count: 1, percent: 10 },
+      { count: 1, percent: 10 },
     ],
   });
   assert.equal(summarizeSales(rows.slice(1), ...period).median, null);
@@ -112,4 +114,30 @@ test('une vente sur une frontière reste sans affectation', () => {
   };
   const sale = { ...market[0], lon: point[0], lat: point[1] };
   assert.deepEqual(createIrisSummary(localContours)([sale]), new Map());
+});
+
+test('les anneaux utilisent des dénominateurs distincts et les mois vides sont comptés', () => {
+  const sales = Array.from({ length: 12 }, (_, i) => ({
+    price: i < 6 ? 120000 : 240000,
+    surface: 60,
+    date: i < 6 ? '2026-01-15' : '2026-03-15',
+    dpe: i < 4 ? 'C' : i < 10 ? 'D' : i === 10 ? '' : 'invalide',
+  }));
+  const metrics = sectorMetrics(sales, '2026-01-01', '2026-03-31', 3000);
+  assert.equal(metrics.below, 50);
+  assert.equal(metrics.efficient, 40);
+  assert.equal(metrics.known, 10);
+  assert.equal(metrics.dpe.at(-1).count, 2);
+  assert.equal(metrics.area[2].count, 12);
+  assert.deepEqual(
+    [...metrics.monthly],
+    [
+      ['2026-01', 6],
+      ['2026-02', 0],
+      ['2026-03', 6],
+    ],
+  );
+  const low = sectorMetrics(sales.slice(1), '2026-01-01', '2026-03-31', null);
+  assert.equal(low.efficient, null);
+  assert.equal(low.below, null);
 });

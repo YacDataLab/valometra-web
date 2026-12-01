@@ -50,10 +50,11 @@ function styleShape(code, active = false) {
   const pressed = code === selected;
   shape.setStyle({
     fill: true,
-    fillOpacity: 0,
-    color: pressed ? '#963813' : '#344858',
-    opacity: pressed || active ? 1 : 0.68,
-    weight: pressed ? 3 : active ? 2 : 1,
+    fillOpacity: pressed ? 0.18 : 0,
+    color: pressed ? '#0891B2' : active ? '#0E7490' : '#475569',
+    opacity: pressed ? 1 : active ? 0.95 : 0.65,
+    weight: pressed ? 2.8 : active ? 2 : 1.3,
+    fillColor: '#67E8F9',
   });
   shape.getElement()?.setAttribute('aria-pressed', String(pressed));
 }
@@ -63,6 +64,7 @@ export function highlightIris(code) {
   selected = code;
   styleShape(previous);
   styleShape(code);
+  shapes.get(code)?.bringToFront();
 }
 
 export function focusIris(code) {

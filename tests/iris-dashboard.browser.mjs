@@ -5,7 +5,7 @@ import { createIrisSummary } from '../public/js/market-iris.js';
 import { decodeMarket } from '../public/js/store.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const origin = process.env.VALOMETRA_URL || 'http://127.0.0.1:18754';
+const origin = process.env.VALOMETRA_URL || 'http://127.0.0.1:18755';
 const artifacts = process.env.VALOMETRA_CAPTURES;
 const browser = await chromium.launch({
   executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
@@ -58,9 +58,9 @@ const exactText = (page, selector, text) =>
 
 try {
   if (artifacts) await mkdir(artifacts, { recursive: true });
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 1920, 390]) {
     const context = await browser.newContext({
-      viewport: { width, height: width === 1440 ? 900 : 844 },
+      viewport: { width, height: width === 1920 ? 1080 : width === 1440 ? 900 : 844 },
       ignoreHTTPSErrors: true,
       locale: 'fr-FR',
       reducedMotion: 'reduce',
@@ -111,9 +111,11 @@ try {
     assert.equal(await hovered.getAttribute('stroke-width'), '2');
     assert.equal(await hovered.getAttribute('fill-opacity'), '0');
     assert.equal(await hovered.getAttribute('aria-pressed'), 'false');
+    await capture(page, width + '-survol');
     await page.mouse.click(hit.x, hit.y);
     await exactText(page, '#iris-heading', hit.name);
     assert.equal(await hovered.getAttribute('aria-pressed'), 'true');
+    assert.equal(await hovered.getAttribute('fill-opacity'), '0.18');
     assert.deepEqual(await centerZoom(page), original);
 
     const reliable = page.getByRole('button', { name: 'IRIS 381850102', exact: true });
@@ -121,12 +123,31 @@ try {
     await exactText(page, '#iris-heading', 'IRIS 381850102');
     await exactText(page, '#iris-count', '66');
     assert.equal((await page.locator('#iris-median').textContent()).replace(/\s/g, ''), '3208€/m²');
-    assert.equal(await page.locator('#atlas-distribution li').count(), 4);
+    assert.equal(await page.locator('#atlas-distribution li').count(), 5);
+    assert.equal(await page.locator('#atlas-months li').count(), 12);
+    assert.equal(await page.locator(path + '[fill-opacity="0.18"]').count(), 1);
+    assert.equal(await page.locator(path + '[fill-opacity="0"]').count(), 69);
+    assert.match(await page.locator('#atlas-below dd').textContent(), /%/);
+    await page.getByRole('tab', { name: 'Prix' }).press('ArrowRight');
+    assert.equal(
+      await page.getByRole('tab', { name: 'Logements' }).getAttribute('aria-selected'),
+      'true',
+    );
+    assert.equal(await page.locator('#atlas-areas li').count(), 5);
+    assert.equal(await page.locator('#atlas-dpe li').count(), 8);
+    await exactText(page, '#iris-heading', 'IRIS 381850102');
+    await capture(page, width + '-logements');
+    await page.getByRole('tab', { name: 'Prix' }).click();
     assert.equal(await page.locator('#atlas-comparison-card').isVisible(), true);
     assert.deepEqual(await centerZoom(page), original);
     await page.locator('#atlas-distribution li').first().click();
     await exactText(page, '#iris-heading', 'IRIS 381850102');
     await capture(page, width + '-iris');
+    await page.locator('#atlas-months li').last().scrollIntoViewIfNeeded();
+    assert.ok(
+      (await page.locator('#atlas-body').evaluate(node => node.scrollTop > 0)) || width === 1920,
+    );
+    await capture(page, width + '-volumes');
     await page.locator('#theme-toggle').click();
     assert.equal(await page.locator('html').getAttribute('data-vm-theme'), 'sombre');
     await capture(page, width + '-iris-theme-sombre');
@@ -138,6 +159,7 @@ try {
     await exactText(page, '#iris-heading', 'IRIS 381850102');
     await page.getByRole('button', { name: 'IRIS ' + empty, exact: true }).press('Space');
     await exactText(page, '#iris-count', '0');
+    assert.equal(await page.locator('#atlas-dpe-status').isVisible(), true);
     assert.equal(await page.locator('#atlas-distribution li').count(), 0);
     assert.equal(
       await page.locator('#iris-result-status').textContent(),

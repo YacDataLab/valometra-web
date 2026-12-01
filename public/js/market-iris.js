@@ -3,7 +3,9 @@ import { irisAtPoint } from './iris.js';
 
 export const IRIS_TOWN = '38185';
 export const MIN_IRIS_SALES = 10;
-export const PRICE_BREAKS = [2500, 3500, 4500];
+export const PRICE_BREAKS = [2500, 3500, 4500, 5500];
+export const AREA_BREAKS = [30, 50, 70, 90];
+export const DPE_CLASSES = [...'ABCDEFG'];
 
 export function createIrisIndex(contours) {
   const assignments = new WeakMap();
@@ -73,24 +75,71 @@ export function summarizeSales(rows, start, end, breaks = PRICE_BREAKS) {
     distribution: [],
   };
   if (count < MIN_IRIS_SALES) return summary;
+  summary.distribution = histogram(prices, breaks);
+  return summary;
+}
+
+function histogram(values, breaks) {
   const bins = Array(breaks.length + 1).fill(0);
-  for (const price of prices) {
-    const index = breaks.findIndex(limit => price < limit);
+  for (const value of values) {
+    const index = breaks.findIndex(limit => value < limit);
     bins[index < 0 ? breaks.length : index]++;
   }
+  return asDistribution(bins, values.length);
+}
+
+function asDistribution(bins, count) {
   // Attribue les points d'arrondi restants aux plus grands restes.
   const percentages = bins.map(value => Math.floor((value * 100) / count));
   const missing = 100 - percentages.reduce((total, value) => total + value, 0);
   const ranking = bins.map((value, index) => ({ index, remainder: (value * 100) % count }));
   ranking.sort((a, b) => b.remainder - a.remainder);
   for (const { index } of ranking.slice(0, missing)) percentages[index]++;
-  summary.distribution = bins.map((value, index) => ({
+  return bins.map((value, index) => ({
     count: value,
     percent: percentages[index],
   }));
-  return summary;
 }
 
 export function compareMedian(local, reference) {
   return local === null || reference === null ? null : (local / reference - 1) * 100;
+}
+
+export function sectorMetrics(rows, start, end, referenceMedian) {
+  const sales = rows.filter(row => row.date >= start && row.date <= end);
+  const known = sales.filter(row => DPE_CLASSES.includes(row.dpe));
+  const efficient = known.filter(row => ['A', 'B', 'C'].includes(row.dpe)).length;
+  const enough = sales.length >= MIN_IRIS_SALES;
+  const dpe = DPE_CLASSES.map(grade => known.filter(row => row.dpe === grade).length);
+  dpe.push(sales.length - known.length);
+  const monthly = new Map();
+  if (enough)
+    for (
+      const date = new Date(start.slice(0, 7) + '-01T00:00:00Z');
+      date.toISOString().slice(0, 7) <= end.slice(0, 7);
+      date.setUTCMonth(date.getUTCMonth() + 1)
+    )
+      monthly.set(date.toISOString().slice(0, 7), 0);
+  if (enough)
+    for (const row of sales) {
+      const month = row.date.slice(0, 7);
+      monthly.set(month, monthly.get(month) + 1);
+    }
+  return {
+    below:
+      enough && referenceMedian !== null
+        ? (100 * sales.filter(row => row.price / row.surface < referenceMedian).length) /
+          sales.length
+        : null,
+    efficient: known.length >= MIN_IRIS_SALES ? (100 * efficient) / known.length : null,
+    known: known.length,
+    area: enough
+      ? histogram(
+          sales.map(row => row.surface),
+          AREA_BREAKS,
+        )
+      : [],
+    dpe: enough ? asDistribution(dpe, sales.length) : [],
+    monthly,
+  };
 }
