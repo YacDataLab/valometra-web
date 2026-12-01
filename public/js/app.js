@@ -3,7 +3,7 @@ import { $ } from './dom.js';
 import * as F from './format.js';
 import { state, readJson, loadMarket } from './store.js';
 import { loadLeaflet } from './map.js';
-import { initMarket, showMarket, marketReady, renderMarket } from './market.js';
+import { initMarket, showMarket, marketReady, renderMarket, showMarketError } from './market.js';
 import { initEstimate } from './estimate.js';
 import './history.js';
 import './form-flow.js';
@@ -97,8 +97,10 @@ async function route(event) {
       if (restore !== undefined) window.scrollTo(0, restore);
     }
   } catch {
-    if (current === navigation)
+    if (current === navigation) {
       $('market-stats').textContent = 'Ventes indisponibles. Rouvrez l’explorateur pour réessayer.';
+      if (id === 'market') showMarketError();
+    }
   }
 }
 

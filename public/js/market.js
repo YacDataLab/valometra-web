@@ -4,7 +4,8 @@ import * as F from './format.js';
 import { config } from './config.js';
 import { state } from './store.js';
 import { hasMap, inView, drawSales, initMap, resetView } from './map.js';
-import { IRIS_TOWN } from './market-iris.js';
+import { irisView, setIrisDashboard } from './iris-dashboard.js';
+import { IRIS_TOWN, irisPeriod } from './market-iris.js';
 import { combobox, segmented, syncChoice } from './ui.js';
 
 const { esc, money, num, median, measure, binEdge, frDate } = F;
@@ -72,8 +73,16 @@ function renderMarket() {
     syncChoice(mapColor);
   }
   syncMarketUrl();
-  const base = getBase();
-  filtered = $('visible-only').checked && hasMap() ? base.filter(inView) : base;
+  const irisMode = mapColor.value === 'iris';
+  const visibleOnly = $('visible-only');
+  const base = getBase().filter(row => !irisMode || row.code === IRIS_TOWN);
+  visibleOnly.disabled = irisMode;
+  $('iris-scope').hidden = !irisMode;
+  setIrisDashboard(
+    irisMode,
+    irisMode && irisPeriod(state.market, $('from-date').value, $('to-date').value),
+  );
+  filtered = !irisMode && visibleOnly.checked && hasMap() ? base.filter(inView) : base;
   const prices = filtered.map(r => r.price),
     m2 = filtered.map(r => r.price / r.surface);
   $('market-stats').innerHTML =
@@ -81,9 +90,9 @@ function renderMarket() {
   $('map-note').textContent = outsideGrenoble
     ? 'La vue par zones IRIS est disponible pour Grenoble.'
     : mapColor.value === 'iris'
-      ? 'Cliquez sur une zone ou ouvrez le tableau sous la carte pour consulter ses chiffres.'
+      ? 'Sélectionnez une zone sur la carte ou dans la liste des IRIS.'
       : 'Les ventes aux mêmes coordonnées sont regroupées. Cliquez sur un point pour les parcourir.';
-  drawSales(base, mapColor.value);
+  if (!$('market').hidden) drawSales(base, mapColor.value, irisView);
   drawHistogram();
   drawTrend();
   renderRanking();
@@ -226,8 +235,8 @@ $('reset-market').onclick = () => {
   syncChoice($('map-color'));
   syncChoice($('hist-measure'));
   $('visible-only').checked = false;
-  resetView();
   renderMarket();
+  resetView();
 };
 $('export-market').onclick = () => {
   const rows = [
@@ -267,9 +276,17 @@ export function initMarket(towns) {
 // Appelé quand l'onglet Marché s'ouvre : prépare la carte puis dessine tout.
 export function showMarket() {
   initMap(() => {
-    if ($('visible-only').checked) renderMarket();
+    if (!$('visible-only').disabled && $('visible-only').checked) renderMarket();
   });
   renderMarket();
+}
+
+export function showMarketError() {
+  if ($('map-color').value === 'iris') {
+    setIrisDashboard(true);
+    irisView.error();
+  }
+  $('map-legend').textContent = 'Ventes indisponibles. Rouvrez l’explorateur pour réessayer.';
 }
 
 export const marketReady = () => !$('market').hidden && state.market.length > 0;

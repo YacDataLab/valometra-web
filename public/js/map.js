@@ -1,6 +1,6 @@
 // Carte des ventes (Leaflet, chargé à la demande) : marqueurs, échelle de couleurs et légende.
 import { $ } from './dom.js';
-import { createIrisSummary, MIN_IRIS_SALES } from './market-iris.js';
+import { createIrisSummary } from './market-iris.js';
 import { readJson } from './store.js';
 import { esc, money, num, median, measure, scaleDomain, rampColor, frDate } from './format.js';
 
@@ -98,14 +98,46 @@ const popup = rows =>
 // Dessine les ventes avec une échelle continue et met à jour la légende.
 let irisData,
   renderVersion = 0;
+let irisActive = false;
+const irisShapes = new Map();
 
-export function drawSales(rows, key) {
-  if (!layer) return;
+function activeOutline() {
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue('--iris-active-outline')
+    .trim();
+}
+
+export function highlightIris(selectedCode) {
+  const accent = activeOutline();
+  for (const [code, shape] of irisShapes) {
+    const selected = code === selectedCode;
+    shape.setStyle({
+      color: selected ? accent : '#395469',
+      weight: selected ? 3 : 1,
+      opacity: selected ? 1 : 0.8,
+      fillOpacity: 0,
+    });
+    if (selected) shape.bringToFront();
+  }
+}
+
+export function drawSales(rows, key, irisView) {
+  if (!layer) {
+    if (key === 'iris') irisView.error();
+    return;
+  }
   const version = ++renderVersion;
   layer.clearLayers();
+  irisShapes.clear();
   if (key === 'iris') {
-    drawIris(rows, version);
+    drawIris(rows, version, irisView);
     return;
+  }
+  if (irisActive) {
+    irisActive = false;
+    map.setMaxBounds(null);
+    map.setMinZoom(0);
+    map.invalidateSize({ pan: false });
   }
   $('market-iris-details').hidden = true;
   const stops = readRamp(),
@@ -130,10 +162,9 @@ export function drawSales(rows, key) {
     : '<span>Aucune vente à afficher.</span>';
 }
 
-async function drawIris(rows, version) {
+async function drawIris(rows, version, view) {
   const legend = $('map-legend');
-  $('market-iris-rows').replaceChildren();
-  legend.textContent = 'Chargement des quartiers IRIS de Grenoble…';
+  legend.textContent = 'Chargement des contours IRIS de Grenoble…';
   try {
     irisData ??= readJson('data/iris-grenoble-carte.geojson')
       .then(contours => ({ contours, summarize: createIrisSummary(contours) }))
@@ -142,62 +173,28 @@ async function drawIris(rows, version) {
         throw error;
       });
     const { contours, summarize } = await irisData;
-    if (version !== renderVersion) return;
-    const stats = summarize(rows);
-    const stops = readRamp();
-    const domain = scaleDomain(
-      [...stats.values()].flatMap(s => (s.median === null ? [] : [s.median])),
-    );
-    const neutral = '#777';
-    L.geoJSON(contours, {
-      style: feature => {
-        const value = stats.get(feature.properties.CODE_IRIS)?.median;
-        return {
-          color: neutral,
-          weight: 1,
-          fillColor: domain && value != null ? rampColor(value, domain, stops) : neutral,
-          fillOpacity: value == null ? 0.12 : 0.66,
-        };
-      },
+    if (version !== renderVersion || $('market').hidden) return;
+    const districts = L.geoJSON(contours, {
+      style: { fillOpacity: 0 },
       onEachFeature: (feature, shape) => {
         const code = feature.properties.CODE_IRIS;
-        const stat = stats.get(code);
-        const info = document.createElement('span');
-        info.textContent =
-          stat?.median == null
-            ? `IRIS ${code} · ${stat?.count ?? 0} ventes · données insuffisantes`
-            : `IRIS ${code} · ${formatValue('m2', stat.median)} · ${stat.count} ventes`;
-        shape.bindPopup(info);
+        irisShapes.set(code, shape);
+        shape.on('click', () => view.select(code));
       },
     }).addTo(layer);
-    renderIrisTable(contours, stats);
-    legend.innerHTML =
-      '<span>Grenoble · prix médian au m² des ventes filtrées par IRIS (IGN 2022)</span>' +
-      (domain
-        ? `<div class="scale" role="img" aria-label="Prix médian au m² du plus bas au plus haut"><span>≤ ${formatValue('m2', domain.lo)}</span><i class="ramp" style="background:linear-gradient(90deg,${stops.join(',')})"></i><span>≥ ${formatValue('m2', domain.hi)}</span></div>`
-        : '<span>Aucun quartier avec assez de ventes pour ces filtres.</span>') +
-      `<span class="legend-note">Zone grise · moins de ${MIN_IRIS_SALES} ventes</span>`;
+    if (!irisActive) {
+      irisActive = true;
+      map.invalidateSize({ pan: false });
+      const bounds = districts.getBounds();
+      map.setMaxBounds(bounds.pad(0.25));
+      map.fitBounds(bounds.pad(0.06), { animate: false, maxZoom: 15 });
+      map.setMinZoom(map.getZoom());
+    }
+    view.ready([...irisShapes.keys()].sort(), summarize(rows));
+    legend.textContent = 'Grenoble · contours IRIS IGN 2022';
   } catch {
-    if (version !== renderVersion) return;
-    $('market-iris-details').hidden = true;
+    if (version !== renderVersion || $('market').hidden) return;
+    view.error();
     legend.textContent = 'Les quartiers sont indisponibles. La vue par points reste accessible.';
   }
-}
-
-function renderIrisTable(contours, stats) {
-  const codes = contours.features.map(feature => feature.properties.CODE_IRIS).sort();
-  const rows = codes.map(code => {
-    const stat = stats.get(code);
-    const row = document.createElement('tr');
-    const label = document.createElement('th');
-    label.scope = 'row';
-    label.textContent = code;
-    row.append(label);
-    row.insertCell().textContent = num(stat?.count ?? 0);
-    row.insertCell().textContent =
-      stat?.median == null ? 'Données insuffisantes' : formatValue('m2', stat.median);
-    return row;
-  });
-  $('market-iris-rows').replaceChildren(...rows);
-  $('market-iris-details').hidden = false;
 }

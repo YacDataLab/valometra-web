@@ -400,6 +400,28 @@
 </div>
 <div class="market-layout">
 <div class="market-side">
+<aside id="iris-dashboard" class="panel iris-dashboard" aria-labelledby="iris-market-title" hidden>
+<header class="iris-header"><p>VALOMETRA <span aria-hidden="true">|</span> Grenoble</p></header>
+<h2 id="iris-market-title">Marché immobilier</h2>
+<p class="hint">Un IRIS est une zone statistique de l’INSEE.</p>
+<label>Choisir une zone IRIS<select id="iris-picker" disabled></select></label>
+<p id="iris-load-status" class="hint" role="status"></p>
+<section id="iris-summary" aria-labelledby="iris-heading" hidden>
+<div class="iris-summary-head">
+<h3 id="iris-heading" tabindex="-1"></h3>
+<button id="iris-close" class="secondary" type="button" aria-label="Fermer le détail de l’IRIS">Fermer</button>
+</div>
+<div aria-live="polite" aria-atomic="true">
+<p id="iris-period" class="iris-period"></p>
+<dl class="iris-kpis">
+<div><dt>Prix médian au m²</dt><dd id="iris-median"></dd></div>
+<div><dt>Ventes du jeu</dt><dd id="iris-count"></dd></div>
+</dl>
+<p id="iris-result-status" class="hint" hidden></p>
+</div>
+<p class="hint iris-source">Source : <span id="iris-source-label"></span> Le jeu peut ne pas couvrir toutes les ventes.</p>
+</section>
+</aside>
 <aside class="panel filters">
 <h2>Vos filtres</h2>
 <label>Commune<select id="market-town">
@@ -438,11 +460,12 @@
 <option value="m2">Prix au m²</option>
 <option value="price">Prix total</option>
 <option value="surface">Surface</option>
-<option value="iris">Zones IRIS · prix médian au m²</option>
+<option value="iris">Zones IRIS · Grenoble</option>
 </select>
 </label>
 <label class="check">
-<input id="visible-only" type="checkbox">Limiter les statistiques à la zone visible</label>
+<input id="visible-only" type="checkbox" aria-describedby="iris-scope">Limiter les statistiques à la zone visible</label>
+<p id="iris-scope" class="hint" hidden>Les chiffres portent sur l’IRIS entier, quel que soit le cadrage.</p>
 <div class="actions">
 <button class="secondary" id="reset-market">Réinitialiser</button>
 <button class="secondary" id="export-market">

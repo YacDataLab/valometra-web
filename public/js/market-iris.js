@@ -33,3 +33,34 @@ export function createIrisSummary(contours) {
     );
   };
 }
+
+const periodCache = new WeakMap();
+
+export function irisPeriod(rows, from, to) {
+  if (!periodCache.has(rows)) {
+    const dates = rows
+      .filter(row => row.code === IRIS_TOWN)
+      .map(row => row.date)
+      .sort();
+    periodCache.set(rows, [dates[0], dates.at(-1)]);
+  }
+  const [start, end] = periodCache.get(rows);
+  const periodStart = from > start ? from : start;
+  const periodEnd = to && to < end ? to : end;
+  return periodStart && periodEnd && periodStart <= periodEnd
+    ? [periodStart, periodEnd]
+    : [null, null];
+}
+
+export function irisKpis(irisCode, stats, [periodStart, periodEnd]) {
+  const { count = 0, median = null } = stats.get(irisCode) ?? {};
+  return {
+    irisCode,
+    periodStart,
+    periodEnd,
+    saleCount: count,
+    medianPricePerM2: median,
+    status: !count ? 'empty' : median === null ? 'insufficient' : 'ready',
+    sourceLabel: 'Ventes d’appartements du jeu Valometra.',
+  };
+}

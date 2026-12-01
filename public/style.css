@@ -27,6 +27,7 @@
 :root {
   color-scheme: light;
   --ink: var(--vm-texte);
+  --iris-active-outline: var(--vm-color-cuivre-700);
   --muted: var(--vm-texte-secondaire);
   --line: var(--vm-bordure);
   /* Teintes de la charte qui s'inversent en thème sombre. */
@@ -1768,5 +1769,87 @@ tbody tr:last-child td {
   .range-box,
   .key-figures {
     break-inside: avoid;
+  }
+}
+
+.iris-dashboard {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.iris-dashboard p,
+.iris-dashboard h2,
+.iris-dashboard h3,
+.iris-dashboard dl {
+  margin: 0;
+}
+.iris-header {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--heading);
+  font-weight: 700;
+}
+.iris-dashboard label {
+  margin: 0;
+}
+#iris-load-status:empty {
+  display: none;
+}
+#iris-summary {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.iris-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.iris-period {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.iris-dashboard .iris-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr));
+  gap: 8px;
+  margin-block: 12px;
+}
+.iris-kpis div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: center;
+  padding: 10px 6px;
+  text-align: center;
+  background: var(--tone-50);
+  border-radius: var(--vm-radius-lg);
+}
+.iris-kpis dt {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.iris-kpis dd {
+  margin: 0;
+  color: var(--heading);
+  font-weight: 700;
+  font-size: clamp(1.025rem, 2vw, 1.375rem);
+}
+.iris-dashboard .iris-source {
+  margin-top: 10px;
+}
+@media (max-width: 959px) {
+  #market:has(#iris-dashboard:not([hidden])) .map-column {
+    order: 0;
+  }
+  #market:has(#iris-dashboard:not([hidden])) #market-map {
+    height: clamp(300px, 52svh, 460px);
+  }
+  #iris-dashboard {
+    order: 1;
+  }
+  #market:has(#iris-dashboard:not([hidden])) .filters,
+  #market:has(#iris-dashboard:not([hidden])) #map-note {
+    order: 2;
   }
 }
