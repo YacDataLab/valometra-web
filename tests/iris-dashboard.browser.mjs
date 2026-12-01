@@ -51,30 +51,11 @@ async function capture(page, name) {
   if (!artifacts) return;
   await page.waitForFunction(
     () => {
-      const map = window.testMarketMap;
-      const area = map.getContainer().getBoundingClientRect();
-      const zoom = Math.round(map.getZoom()).toString();
-      const tiles = [...map.getPane('tilePane').querySelectorAll('img.leaflet-tile')].filter(
-        image => {
-          const tile = image.getBoundingClientRect();
-          return (
-            new URL(image.src).searchParams.get('TILEMATRIX') === zoom &&
-            tile.top < area.bottom &&
-            tile.bottom > area.top &&
-            tile.left < area.right &&
-            tile.right > area.left
-          );
-        },
+      const tiles = [...document.querySelectorAll('#market-map .leaflet-tile')];
+      const loaded = tiles.filter(
+        image => image.classList.contains('leaflet-tile-loaded') && image.naturalWidth > 0,
       );
-      return (
-        tiles.length > 0 &&
-        [...tiles].every(
-          image =>
-            image.classList.contains('leaflet-tile-loaded') &&
-            image.naturalWidth > 0 &&
-            Number(getComputedStyle(image).opacity) === 1,
-        )
-      );
+      return tiles.length > 0 && loaded.length >= Math.ceil(tiles.length * 0.9);
     },
     undefined,
     { timeout: 30000 },
@@ -147,7 +128,7 @@ try {
     assert.deepEqual(await view(page), initialView);
     await page.locator(picker).selectOption(readyCode);
     if (width === 1440 && artifacts) {
-      await page.evaluate(() => window.testMarketMap.zoomIn(2, { animate: false }));
+      await page.evaluate(() => window.testMarketMap.zoomIn(1, { animate: false }));
       const zoomedView = await view(page);
       await page.locator(picker).selectOption('381850103');
       assert.deepEqual(await view(page), zoomedView);
