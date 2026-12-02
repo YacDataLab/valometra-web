@@ -1666,9 +1666,10 @@ body:has(#market:not([hidden])) .site-footer {
   height: calc(100dvh - var(--header-h));
   min-height: 480px;
   isolation: isolate;
-  background: #d7dad8;
+  background: #101923;
 }
 #market-map {
+  background: #101923;
   position: absolute;
   inset: 0;
   z-index: 0;
@@ -1676,7 +1677,7 @@ body:has(#market:not([hidden])) .site-footer {
 }
 #market-map .leaflet-interactive:focus-visible {
   outline: none;
-  stroke: #1457a1;
+  stroke: #b6f3e5;
   stroke-width: 3px;
   stroke-opacity: 1;
 }

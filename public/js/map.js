@@ -1,7 +1,27 @@
 import { $ } from './dom.js';
 
-const TILES =
-  'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
+const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
+const MAPLIBRE = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/';
+const LEAFLET_ADAPTER =
+  'https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js';
+const DARK_PAINT = [
+  ['background', 'background-color', '#101923'],
+  ['water', 'fill-color', '#122433'],
+  ['landuse_residential', 'fill-color', '#1B2A34'],
+  ['landuse_residential', 'fill-opacity', 1],
+  ['building', 'fill-color', '#293B47'],
+  ['building', 'fill-outline-color', '#3C505D'],
+  ['highway_minor', 'line-color', '#344653'],
+  ['highway_major_inner', 'line-color', '#607987'],
+  ['highway_major_subtle', 'line-color', '#607987'],
+  ['highway_motorway_inner', 'line-color', '#67838F'],
+  ['highway_motorway_subtle', 'line-color', '#67838F'],
+  ['highway_name_other', 'text-color', '#B4C7D0'],
+  ['highway_name_other', 'text-halo-color', '#101923'],
+  ['highway_name_motorway', 'text-color', '#C6D9E1'],
+  ['water_name', 'text-color', '#9ABFCC'],
+  ['water_name', 'text-halo-color', '#101923'],
+];
 let map, leafletPromise, selected, preview, tooltip;
 const shapes = new Map();
 
@@ -17,9 +37,8 @@ export function loadLeaflet() {
 }
 
 function loadAsset(tag, attributes) {
-  const selector = attributes.href
-    ? 'link[href="vendor/leaflet/leaflet.css"]'
-    : 'script[src="vendor/leaflet/leaflet.js"]';
+  const asset = attributes.href ? 'href' : 'src';
+  const selector = tag + '[' + asset + '="' + attributes[asset] + '"]';
   const existing = document.head.querySelector(selector);
   if (existing?.dataset.loaded === 'true') return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -36,7 +55,7 @@ function loadAsset(tag, attributes) {
       'error',
       () => {
         element.remove();
-        reject(new Error('Leaflet indisponible.'));
+        reject(new Error('Ressource cartographique indisponible.'));
       },
       { once: true },
     );
@@ -50,11 +69,11 @@ function styleShape(code, active = false) {
   const pressed = code === selected;
   shape.setStyle({
     fill: true,
-    fillOpacity: pressed ? 0.18 : active ? 0.09 : 0,
-    color: pressed ? '#0891B2' : active ? '#0E7490' : '#475569',
+    fillOpacity: pressed ? 0.32 : active ? 0.22 : 0,
+    color: pressed ? '#B6F3E5' : active ? '#8CE0CE' : '#638394',
     opacity: pressed ? 1 : active ? 0.95 : 0.65,
     weight: pressed ? 2.8 : active ? 2 : 1.3,
-    fillColor: '#67E8F9',
+    fillColor: pressed ? '#226B78' : '#287D75',
   });
   shape.getElement()?.setAttribute('aria-pressed', String(pressed));
 }
@@ -79,6 +98,56 @@ export function focusIris(code) {
   shapes.get(code)?.getElement()?.focus({ preventScroll: true });
 }
 
+async function addDarkBasemap() {
+  const status = $('atlas-tiles-status');
+  const container = map.getContainer();
+  try {
+    await Promise.all([
+      loadAsset('link', {
+        rel: 'stylesheet',
+        href: MAPLIBRE + 'maplibre-gl.css',
+        crossOrigin: 'anonymous',
+        integrity: 'sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK',
+      }),
+      loadAsset('script', {
+        src: MAPLIBRE + 'maplibre-gl.js',
+        crossOrigin: 'anonymous',
+        integrity: 'sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL',
+      }),
+    ]);
+    await loadAsset('script', {
+      src: LEAFLET_ADAPTER,
+      crossOrigin: 'anonymous',
+      integrity: 'sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS',
+    });
+    const vector = L.maplibreGL({ style: DARK_STYLE, interactive: false });
+    vector.addTo(map);
+    const renderer = vector.getMaplibreMap();
+    renderer.on('style.load', () => {
+      for (const [layer, property, value] of DARK_PAINT)
+        if (renderer.getLayer(layer)) renderer.setPaintProperty(layer, property, value);
+      for (const { id } of renderer.getStyle().layers) {
+        if (!id.startsWith('place_')) continue;
+        renderer.setPaintProperty(id, 'text-color', '#C2D3DB');
+        renderer.setPaintProperty(id, 'text-halo-color', '#101923');
+      }
+    });
+    renderer.on('error', () => {
+      status.hidden = false;
+    });
+    renderer.on('movestart', () => {
+      delete container.dataset.basemap;
+    });
+    renderer.on('idle', () => {
+      if (renderer.getStyle()?.layers && renderer.areTilesLoaded()) {
+        container.dataset.basemap = 'ready';
+      }
+    });
+  } catch {
+    status.hidden = false;
+  }
+}
+
 export function initMap(contours, onSelect, previewContent) {
   if (map) {
     map.invalidateSize({ pan: false });
@@ -93,11 +162,6 @@ export function initMap(contours, onSelect, previewContent) {
     className: 'atlas-preview',
   });
   map.on('movestart', closePreview);
-  const tiles = L.tileLayer(TILES, {
-    maxZoom: 19,
-    attribution:
-      '© <a href="https://www.ign.fr/" target="_blank" rel="noopener">IGN</a> · Plan IGN',
-  }).addTo(map);
   const districts = L.geoJSON(contours, { style: { fill: true, fillOpacity: 0 } }).addTo(map);
   const bounds = districts.getBounds();
   const drawer = document.querySelector('.market-drawer');
@@ -154,15 +218,5 @@ export function initMap(contours, onSelect, previewContent) {
     styleShape(code);
   });
 
-  let failedTiles = false;
-  tiles.on('loading', () => {
-    failedTiles = false;
-  });
-  tiles.on('tileerror', () => {
-    failedTiles = true;
-    $('atlas-tiles-status').hidden = false;
-  });
-  tiles.on('load', () => {
-    $('atlas-tiles-status').hidden = !failedTiles;
-  });
+  void addDarkBasemap();
 }

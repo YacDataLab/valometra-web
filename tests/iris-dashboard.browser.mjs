@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createIrisSummary } from '../public/js/market-iris.js';
+import { securityHeaders } from '../worker/security.mjs';
 import { decodeMarket } from '../public/js/store.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -9,6 +10,7 @@ const origin = process.env.VALOMETRA_URL || 'http://127.0.0.1:18756';
 const artifacts = process.env.VALOMETRA_CAPTURES;
 const browser = await chromium.launch({
   executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 const contours = JSON.parse(
   await readFile(new URL('../public/data/iris-grenoble-carte.geojson', import.meta.url)),
@@ -19,21 +21,11 @@ const summary = createIrisSummary(contours)(
 const empty = contours.features.find(feature => !summary.has(feature.properties.CODE_IRIS))
   .properties.CODE_IRIS;
 const path = '#market-map .leaflet-overlay-pane path';
-const ign = /data\.geopf\.fr\/wmts/;
+const basemap = /tiles\.openfreemap\.org/;
 
 async function capture(page, name) {
   if (!artifacts) return;
-  await page.waitForFunction(
-    () => {
-      const tiles = [...document.querySelectorAll('#market-map .leaflet-tile')];
-      const loaded = tiles.filter(
-        image => image.classList.contains('leaflet-tile-loaded') && image.naturalWidth,
-      );
-      return tiles.length > 0 && loaded.length >= Math.ceil(tiles.length * 0.9);
-    },
-    undefined,
-    { timeout: 20000 },
-  );
+  await page.locator('#market-map[data-basemap="ready"]').waitFor({ timeout: 30000 });
   await page.screenshot({ path: join(artifacts, name + '.png') });
 }
 
@@ -43,6 +35,13 @@ async function captureStats(page, width) {
 }
 
 async function instrument(page) {
+  await page.route(
+    url => url.origin === origin && url.pathname === '/',
+    async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(), ...securityHeaders } });
+    },
+  );
   await page.route('**/vendor/leaflet/leaflet.js', async route => {
     const response = await route.fetch();
     await route.fulfill({
@@ -117,7 +116,8 @@ try {
     await page.mouse.move(hit.x, hit.y);
     const hovered = page.getByRole('button', { name: hit.name, exact: true });
     assert.equal(await hovered.getAttribute('stroke-width'), '2');
-    assert.equal(await hovered.getAttribute('fill-opacity'), '0.09');
+    assert.equal(await hovered.getAttribute('stroke'), '#8CE0CE');
+    assert.equal(await hovered.getAttribute('fill-opacity'), '0.22');
     await page.locator('.atlas-preview').waitFor();
     assert.match(
       await page.locator('.atlas-preview').textContent(),
@@ -135,7 +135,11 @@ try {
     await page.mouse.click(hit.x, hit.y);
     await exactText(page, '#iris-heading', hit.name);
     assert.equal(await hovered.getAttribute('aria-pressed'), 'true');
-    assert.equal(await hovered.getAttribute('fill-opacity'), '0.18');
+    assert.equal(await hovered.getAttribute('fill-opacity'), '0.32');
+    assert.equal(await hovered.getAttribute('stroke'), '#B6F3E5');
+    await page.mouse.move(2, 2);
+    assert.equal(await hovered.getAttribute('fill-opacity'), '0.32');
+
     assert.deepEqual(await centerZoom(page), original);
 
     const reliable = page.getByRole('button', { name: 'Secteur 381850102', exact: true });
@@ -145,7 +149,7 @@ try {
     assert.equal((await page.locator('#iris-median').textContent()).replace(/\s/g, ''), '3208€/m²');
     assert.equal(await page.locator('#atlas-distribution li').count(), 5);
     assert.equal(await page.locator('#atlas-months li').count(), 12);
-    assert.equal(await page.locator(path + '[fill-opacity="0.18"]').count(), 1);
+    assert.equal(await page.locator(path + '[fill-opacity="0.32"]').count(), 1);
     assert.equal(await page.locator(path + '[fill-opacity="0"]').count(), 69);
     assert.match(await page.locator('#atlas-below dd').textContent(), /%/);
     await page.getByRole('tab', { name: 'Prix' }).press('ArrowRight');
@@ -194,6 +198,10 @@ try {
     assert.equal(await page.locator(path + '[fill-opacity="0"]').count(), 70);
 
     await reliable.press('Enter');
+    if (artifacts) {
+      await page.evaluate(() => window.testMap.zoomIn(2, { animate: false }));
+      await capture(page, width + '-rues-et-batiments');
+    }
     await page.locator('#atlas-details').click();
     await exactText(page, '#market-sector-name', 'Secteur 381850102');
     assert.match(await page.locator('#market-price-spread').textContent(), /période complète/);
@@ -213,7 +221,7 @@ try {
 
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const page = await context.newPage();
-  await page.route(ign, route => route.abort());
+  await page.route(basemap, route => route.abort());
   await page.route('**/data/iris-grenoble-carte.geojson', route => route.abort(), { times: 1 });
   await page.goto(origin + '/#market');
   await page.getByText('Données ou carte indisponibles.', { exact: false }).waitFor();
@@ -231,7 +239,7 @@ try {
     serviceWorkers: 'block',
   });
   const touch = await mobile.newPage();
-  await touch.route(ign, route => route.abort());
+  await touch.route(basemap, route => route.abort());
   await touch.goto(origin + '/#market');
   await touch.locator('#atlas-data').waitFor();
   await touch.locator('#atlas-toggle').tap();
@@ -255,7 +263,7 @@ try {
 
   const navigation = await browser.newContext({ serviceWorkers: 'block' });
   const nav = await navigation.newPage();
-  await nav.route(ign, route => route.abort());
+  await nav.route(basemap, route => route.abort());
   await nav.goto(origin + '/#estimation');
   const marketLink = nav.locator('.site-nav a[href="#market"]');
   await marketLink.hover();
