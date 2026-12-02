@@ -393,7 +393,7 @@
 </section>
 <section id="market" class="page" hidden>
 <div class="market-atlas">
-<div id="market-map" role="region" aria-label="Carte interactive des zones IRIS de Grenoble"></div>
+<div id="market-map" role="region" aria-label="Carte interactive des secteurs de Grenoble"></div>
 <p id="atlas-tiles-status" role="status" hidden>Fond IGN partiellement indisponible.</p>
 <aside class="market-drawer" aria-labelledby="market-title">
 <header class="atlas-header">
@@ -427,6 +427,7 @@
 <div class="atlas-ring" id="atlas-efficient"><dt>DPE A à C</dt><dd><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="atlas-ring-track" cx="32" cy="32" r="27"/><circle class="atlas-ring-value" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></dd></div>
 </dl>
 <p class="atlas-sample"><strong id="iris-count"></strong> ventes du jeu · <span id="atlas-known"></span></p>
+<a id="atlas-details" class="atlas-details" href="#statistiques">Voir les prix en détail</a>
 <p id="iris-result-status" hidden></p>
 <p id="atlas-dpe-status" class="atlas-period" hidden>DPE A à C indisponible sous 10 diagnostics valides.</p>
 <div id="atlas-prix" role="tabpanel" aria-labelledby="atlas-tab-prix" tabindex="0">
@@ -440,7 +441,7 @@
 <ul id="atlas-months" class="atlas-distribution"></ul>
 <p id="atlas-months-empty" hidden>Données insuffisantes.</p>
 </section>
-<div id="atlas-comparison-card" class="atlas-section" hidden>Écart avec Grenoble <strong id="atlas-comparison"></strong></div>
+<div id="atlas-comparison-card" class="atlas-section" hidden>Écart avec Grenoble <strong id="atlas-comparison"></strong><p id="atlas-comparison-count" class="atlas-period"></p></div>
 </div>
 <div id="atlas-logements" role="tabpanel" aria-labelledby="atlas-tab-logements" tabindex="0" hidden>
 <section class="atlas-section">
@@ -455,7 +456,7 @@
 <p id="atlas-dpe-empty" hidden>Données insuffisantes.</p>
 </section>
 </div>
-<p class="atlas-source-label">Source · Ventes d’appartements du jeu Valometra</p>
+<p class="atlas-source-label">Source · Ventes d’appartements du jeu Valometra. Les données ne couvrent pas toutes les ventes.</p>
 <details class="atlas-sources">
 <summary>Sources et méthode</summary>
 <p>Ventes d’appartements du jeu Valometra, non exhaustif. Les lignes publiées ne permettent pas de vérifier le dédoublonnage par mutation. Les ventes sont rattachées à un IRIS unique selon les coordonnées de leur parcelle.</p>
@@ -516,9 +517,13 @@
 </div>
 <p class="hint">Les coordonnées sont celles de la parcelle : un point n’identifie pas un logement précis.</p>
 </aside>
+<div class="panel" id="market-sector" hidden>
+<strong id="market-sector-name"></strong>
+<button class="link" id="market-sector-clear" type="button">Retirer le filtre de secteur</button>
+</div>
 <div class="stats" id="market-stats" aria-live="polite">
 </div>
-<div class="panel">
+<div class="panel" id="market-hist-panel">
 <div class="section-head">
 <h2>Distribution du marché sélectionné</h2>
 <label>Mesure<select id="hist-measure">
@@ -531,11 +536,33 @@
 <div id="market-hist" class="histogram" role="img">
 </div>
 </div>
+<div id="market-price-details" class="market-content" hidden>
+<section class="panel" aria-labelledby="market-size-title">
+<h2 id="market-size-title">Prix selon la taille du logement</h2>
+<p class="hint">Le prix au m² s’affiche à partir de 10 ventes dans chaque tranche.</p>
+<div class="table-wrap">
+<table><thead><tr><th scope="col">Surface</th><th scope="col">Ventes prises en compte</th><th scope="col">Prix au m²</th></tr></thead><tbody id="market-size-prices"></tbody></table>
+</div>
+</section>
+<section class="panel" aria-labelledby="market-spread-title">
+<h2 id="market-spread-title">Écarts de prix entre les logements</h2>
+<p id="market-price-spread"></p>
+</section>
+<section class="panel" aria-labelledby="market-data-title">
+<h2 id="market-data-title">D’où viennent ces chiffres ?</h2>
+<p id="market-data-summary"></p>
+<p>Ces chiffres concernent les ventes d’appartements publiées dans le jeu Valometra, qui ne couvre pas toutes les ventes de Grenoble.</p>
+<details><summary>Sources et méthode</summary>
+<p>Le prix au m² affiché est une médiane des prix individuels. L’intervalle central va du premier au troisième quartile, estimés par interpolation linéaire entre les prix triés. Il ne prédit pas le prix d’un logement.</p>
+<p>Les coordonnées correspondent aux parcelles. Les identifiants de mutation sont absents du jeu publié et ne permettent pas de vérifier le dédoublonnage des transactions.</p>
+</details>
+</section>
+</div>
 <div class="panel">
 <div class="section-head">
 <div>
 <span class="eyebrow">DANS LE TEMPS</span>
-<h2>Évolution du prix médian au m²</h2>
+<h2>Prix médian au m² par mois</h2>
 </div>
 </div>
 <div id="market-trend" class="trend">

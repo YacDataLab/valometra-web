@@ -2127,3 +2127,43 @@ body:has(#market:not([hidden])) .site-footer {
     transition: none;
   }
 }
+
+.atlas-preview.leaflet-tooltip {
+  pointer-events: none;
+  padding: 8px 10px;
+  max-width: 190px;
+  white-space: normal;
+  background: #222629;
+  border-color: #586268;
+  color: #f3f4f6;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.atlas-preview :is(strong, span) {
+  display: block;
+}
+.atlas-preview strong {
+  margin-bottom: 3px;
+  color: #bceadd;
+}
+.atlas-preview.leaflet-tooltip-left::before {
+  border-left-color: #222629;
+}
+.atlas-preview.leaflet-tooltip-right::before {
+  border-right-color: #222629;
+}
+.atlas-details {
+  display: inline-block;
+  margin-top: 6px;
+  color: #bceadd;
+  font-size: 0.8125rem;
+}
+.atlas-details:hover {
+  color: #fff;
+}
+#market-sector {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}

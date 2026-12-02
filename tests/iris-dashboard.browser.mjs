@@ -5,7 +5,7 @@ import { createIrisSummary } from '../public/js/market-iris.js';
 import { decodeMarket } from '../public/js/store.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const origin = process.env.VALOMETRA_URL || 'http://127.0.0.1:18755';
+const origin = process.env.VALOMETRA_URL || 'http://127.0.0.1:18756';
 const artifacts = process.env.VALOMETRA_CAPTURES;
 const browser = await chromium.launch({
   executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
@@ -37,6 +37,11 @@ async function capture(page, name) {
   await page.screenshot({ path: join(artifacts, name + '.png') });
 }
 
+async function captureStats(page, width) {
+  if (artifacts)
+    await page.screenshot({ path: join(artifacts, width + '-statistiques.png'), fullPage: true });
+}
+
 async function instrument(page) {
   await page.route('**/vendor/leaflet/leaflet.js', async route => {
     const response = await route.fetch();
@@ -55,6 +60,22 @@ const exactText = (page, selector, text) =>
     ([selector, text]) => document.querySelector(selector)?.textContent === text,
     [selector, text],
   );
+
+const findSectorPoint = page =>
+  page.locator('#market-map').evaluate(map => {
+    const area = map.getBoundingClientRect();
+    let fallback;
+    for (let y = area.top + 6; y < area.bottom - 6; y += 6) {
+      for (let x = area.left + 6; x < area.right - 6; x += 6) {
+        const element = document.elementFromPoint(x, y);
+        if (!element?.matches('.leaflet-overlay-pane path')) continue;
+        const name = element.getAttribute('aria-label');
+        if (name === 'Secteur 381850102') return { x, y, name };
+        fallback ??= { x, y, name };
+      }
+    }
+    return fallback;
+  });
 
 try {
   if (artifacts) await mkdir(artifacts, { recursive: true });
@@ -91,36 +112,35 @@ try {
     assert.equal(await page.locator('#atlas-toggle').getAttribute('aria-expanded'), 'false');
     await capture(page, width + '-panneau-reduit');
 
-    const hit = await page.locator('#market-map').evaluate(map => {
-      const area = map.getBoundingClientRect();
-      let fallback;
-      for (let y = area.top + 6; y < area.bottom - 6; y += 6) {
-        for (let x = area.left + 6; x < area.right - 6; x += 6) {
-          const element = document.elementFromPoint(x, y);
-          if (!element?.matches('.leaflet-overlay-pane path')) continue;
-          const name = element.getAttribute('aria-label');
-          if (name === 'IRIS 381850102') return { x, y, name };
-          fallback ??= { x, y, name };
-        }
-      }
-      return fallback;
-    });
+    const hit = await findSectorPoint(page);
     assert.ok(hit, 'une surface transparente doit recevoir un clic');
     await page.mouse.move(hit.x, hit.y);
     const hovered = page.getByRole('button', { name: hit.name, exact: true });
     assert.equal(await hovered.getAttribute('stroke-width'), '2');
-    assert.equal(await hovered.getAttribute('fill-opacity'), '0');
+    assert.equal(await hovered.getAttribute('fill-opacity'), '0.09');
+    await page.locator('.atlas-preview').waitFor();
+    assert.match(
+      await page.locator('.atlas-preview').textContent(),
+      /vente[s]? prise[s]? en compte/,
+    );
+    await exactText(page, '#iris-heading', 'Vue générale de Grenoble');
     assert.equal(await hovered.getAttribute('aria-pressed'), 'false');
     await capture(page, width + '-survol');
+    if (width === 390) {
+      await page.mouse.move(2, 2);
+      await page.locator('.atlas-preview').waitFor({ state: 'hidden' });
+      assert.equal(await hovered.getAttribute('fill-opacity'), '0');
+      await page.mouse.move(hit.x, hit.y);
+    }
     await page.mouse.click(hit.x, hit.y);
     await exactText(page, '#iris-heading', hit.name);
     assert.equal(await hovered.getAttribute('aria-pressed'), 'true');
     assert.equal(await hovered.getAttribute('fill-opacity'), '0.18');
     assert.deepEqual(await centerZoom(page), original);
 
-    const reliable = page.getByRole('button', { name: 'IRIS 381850102', exact: true });
+    const reliable = page.getByRole('button', { name: 'Secteur 381850102', exact: true });
     await reliable.press('Enter');
-    await exactText(page, '#iris-heading', 'IRIS 381850102');
+    await exactText(page, '#iris-heading', 'Secteur 381850102');
     await exactText(page, '#iris-count', '66');
     assert.equal((await page.locator('#iris-median').textContent()).replace(/\s/g, ''), '3208€/m²');
     assert.equal(await page.locator('#atlas-distribution li').count(), 5);
@@ -135,13 +155,13 @@ try {
     );
     assert.equal(await page.locator('#atlas-areas li').count(), 5);
     assert.equal(await page.locator('#atlas-dpe li').count(), 8);
-    await exactText(page, '#iris-heading', 'IRIS 381850102');
+    await exactText(page, '#iris-heading', 'Secteur 381850102');
     await capture(page, width + '-logements');
     await page.getByRole('tab', { name: 'Prix' }).click();
     assert.equal(await page.locator('#atlas-comparison-card').isVisible(), true);
     assert.deepEqual(await centerZoom(page), original);
     await page.locator('#atlas-distribution li').first().click();
-    await exactText(page, '#iris-heading', 'IRIS 381850102');
+    await exactText(page, '#iris-heading', 'Secteur 381850102');
     await capture(page, width + '-iris');
     await page.locator('#atlas-months li').last().scrollIntoViewIfNeeded();
     assert.ok(
@@ -156,8 +176,8 @@ try {
     await page.locator('#atlas-from').fill('2026-01-01');
     await page.locator('#atlas-from').dispatchEvent('change');
     assert.notEqual(await page.locator('#iris-count').textContent(), '66');
-    await exactText(page, '#iris-heading', 'IRIS 381850102');
-    await page.getByRole('button', { name: 'IRIS ' + empty, exact: true }).press('Space');
+    await exactText(page, '#iris-heading', 'Secteur 381850102');
+    await page.getByRole('button', { name: 'Secteur ' + empty, exact: true }).press('Space');
     await exactText(page, '#iris-count', '0');
     assert.equal(await page.locator('#atlas-dpe-status').isVisible(), true);
     assert.equal(await page.locator('#atlas-distribution li').count(), 0);
@@ -170,8 +190,16 @@ try {
     await exactText(page, '#iris-heading', 'Vue générale de Grenoble');
     assert.equal(await page.locator(path + '[aria-pressed="true"]').count(), 0);
     assert.deepEqual(await centerZoom(page), original);
+    await page.keyboard.press('Escape');
     assert.equal(await page.locator(path + '[fill-opacity="0"]').count(), 70);
 
+    await reliable.press('Enter');
+    await page.locator('#atlas-details').click();
+    await exactText(page, '#market-sector-name', 'Secteur 381850102');
+    assert.match(await page.locator('#market-price-spread').textContent(), /période complète/);
+    assert.equal(await page.locator('#from-date').inputValue(), '2026-01-01');
+    assert.equal(await page.locator('#market-size-prices tr').count(), 5);
+    await captureStats(page, width);
     await page.goto(origin + '/?commune=38185#statistiques');
     await page.locator('#sales-table tr').first().waitFor();
     assert.equal(await page.locator('#market-town').inputValue(), '38185');
@@ -195,6 +223,35 @@ try {
   await page.locator('#atlas-tiles-status').waitFor();
   assert.equal(await page.locator(path).count(), 70);
   await context.close();
+
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    serviceWorkers: 'block',
+  });
+  const touch = await mobile.newPage();
+  await touch.route(ign, route => route.abort());
+  await touch.goto(origin + '/#market');
+  await touch.locator('#atlas-data').waitFor();
+  await touch.locator('#atlas-toggle').tap();
+  const tap = await findSectorPoint(touch);
+  assert.ok(tap);
+  await touch.touchscreen.tap(tap.x, tap.y);
+  await exactText(touch, '#iris-heading', tap.name);
+  await touch.locator('.atlas-preview').waitFor();
+  await mobile.close();
+  console.log('Appui tactile et aperçu sur mobile OK');
+
+  const city = await browser.newPage({ serviceWorkers: 'block' });
+  await city.goto(origin + '/?secteur=grenoble#statistiques');
+  await city.locator('#market-size-prices tr').last().waitFor();
+  assert.deepEqual(
+    (await city.locator('#market-size-prices td:nth-child(2)').allTextContents()).map(Number),
+    [296, 571, 777, 474, 332],
+  );
+  assert.match(await city.locator('#market-price-spread').textContent(), /moitié centrale/);
+  await city.close();
 
   const navigation = await browser.newContext({ serviceWorkers: 'block' });
   const nav = await navigation.newPage();

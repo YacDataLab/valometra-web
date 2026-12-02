@@ -1,3 +1,4 @@
+import { priceDetails } from '../public/js/market-price-details.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -140,4 +141,42 @@ test('les anneaux utilisent des dénominateurs distincts et les mois vides sont 
   const low = sectorMetrics(sales.slice(1), '2026-01-01', '2026-03-31', null);
   assert.equal(low.efficient, null);
   assert.equal(low.below, null);
+});
+
+test('les prix par taille respectent les bornes et les seuils', () => {
+  const sales = (surface, count) =>
+    Array.from({ length: count }, (_, i) => ({
+      surface,
+      price: surface * (1000 + 100 * i),
+    }));
+  const result = priceDetails(
+    [
+      ...sales(29.9, 1),
+      ...sales(30, 9),
+      ...sales(50, 10),
+      ...sales(70, 1),
+      ...sales(90, 1),
+      ...sales(0, 1),
+      { surface: 60, price: NaN },
+    ],
+    true,
+  );
+  assert.equal(result.count, 22);
+  assert.deepEqual(
+    result.sizes.map(band => band.count),
+    [1, 9, 10, 1, 1],
+  );
+  assert.deepEqual(
+    result.sizes.map(band => band.price),
+    [null, null, 1450, null, null],
+  );
+  assert.equal(priceDetails([], true).spread, null);
+});
+
+test('la moitié centrale des prix est calculée sur la période complète à partir de 20 ventes', () => {
+  const rows = Array.from({ length: 21 }, (_, i) => ({ surface: 50, price: 50 * (i + 1) }));
+  assert.equal(priceDetails(rows.slice(0, 19), true).spread, null);
+  assert.equal(priceDetails(rows, false).spread, null);
+  assert.deepEqual(priceDetails(rows.slice(0, 20), true).spread, [5.75, 10.5, 15.25]);
+  assert.deepEqual(priceDetails(rows, true).spread, [6, 11, 16]);
 });

@@ -1,9 +1,8 @@
 import { $ } from './dom.js';
-import { frDate, money, num } from './format.js';
+import { frDate, marketQuery, money, num, parseMarket } from './format.js';
 import { focusIris, highlightIris, initMap } from './map.js';
 import {
   compareMedian,
-  createIrisIndex,
   irisPeriod,
   PRICE_BREAKS,
   AREA_BREAKS,
@@ -12,12 +11,12 @@ import {
   sectorMetrics,
   summarizeSales,
 } from './market-iris.js';
-import { readJson, state } from './store.js';
+import { loadMarketSectors } from './store.js';
 
 const from = $('atlas-from');
 const to = $('atlas-to');
 const toggle = $('atlas-toggle');
-let loading, index, sales, selectedIris, reference, referenceMetrics;
+let index, sales, selectedIris, reference, referenceMetrics;
 let initialized = false;
 
 function setExpanded(expanded) {
@@ -108,13 +107,41 @@ const monthFormat = new Intl.DateTimeFormat('fr-FR', {
   timeZone: 'UTC',
 });
 
+function previewContent(code) {
+  const { count, median } = summarizeSales(index.get(code) ?? [], from.value, to.value);
+  const content = document.createElement('span');
+  const title = document.createElement('strong');
+  title.textContent = 'Secteur ' + code;
+  const price = document.createElement('span');
+  price.textContent =
+    median === null ? 'Trop peu de ventes pour afficher le prix au m²' : money(median) + '/m²';
+  const sales = document.createElement('span');
+  sales.textContent =
+    num(count) + (count === 1 ? ' vente prise en compte' : ' ventes prises en compte');
+  content.append(title, price, sales);
+  return content;
+}
+
 function render() {
   const period = [from.value, to.value];
+  const details = new URL(location.href);
+  details.search = '';
+  for (const [key, value] of marketQuery({
+    ...parseMarket(location.search),
+    commune: '38185',
+    du: from.value,
+    au: to.value,
+    couleur: '',
+  }))
+    details.searchParams.set(key, value);
+  details.searchParams.set('secteur', selectedIris ?? 'grenoble');
+  details.hash = 'statistiques';
+  $('atlas-details').href = details.href;
   const result = selectedIris
     ? summarizeSales(index.get(selectedIris) ?? [], ...period)
     : reference;
   $('iris-heading').textContent = selectedIris
-    ? 'IRIS ' + selectedIris
+    ? 'Secteur ' + selectedIris
     : 'Vue générale de Grenoble';
   $('iris-close').hidden = !selectedIris;
   $('atlas-instruction').hidden = Boolean(selectedIris);
@@ -128,12 +155,12 @@ function render() {
     periodLabel +
     '. ' +
     num(result.count) +
-    ' ventes. ' +
+    ' ventes prises en compte. ' +
     (result.median === null ? 'Prix médian indisponible.' : 'Prix médian : ' + median);
   const insufficient = $('iris-result-status');
   insufficient.hidden = result.median !== null;
   insufficient.textContent = result.count
-    ? 'Échantillon insuffisant pour le prix médian.'
+    ? 'Trop peu de ventes pour afficher le prix au m².'
     : 'Aucune vente disponible.';
   $('atlas-period').textContent = periodLabel;
   $('atlas-area').textContent = result.count < MIN_IRIS_SALES ? '—' : num(result.area) + ' m²';
@@ -150,6 +177,11 @@ function render() {
   renderRing('atlas-efficient', metrics.efficient, num(metrics.known) + ' DPE connus · 10 requis');
   const difference = selectedIris ? compareMedian(result.median, reference.median) : null;
   $('atlas-comparison-card').hidden = !selectedIris;
+  $('atlas-comparison-count').textContent =
+    num(result.count) +
+    ' ventes dans ce secteur · ' +
+    num(reference.count) +
+    ' à Grenoble, secteur compris.';
   $('atlas-comparison').textContent =
     difference === null
       ? '—'
@@ -216,11 +248,10 @@ export function showMarketError() {
 export async function showMarket() {
   $('atlas-status').textContent = 'Chargement des données…';
   try {
-    loading ??= readJson('data/iris-grenoble-carte.geojson');
-    const contours = await loading;
+    const data = await loadMarketSectors();
     if ($('market').hidden) return;
     if (!initialized) {
-      index = createIrisIndex(contours)(state.market);
+      index = data.index;
       sales = [...index.values()].flat();
       const [start, end] = irisPeriod(sales);
       if (!start || !end) throw new Error('Données indisponibles.');
@@ -232,12 +263,11 @@ export async function showMarket() {
       to.value = end;
       initialized = true;
     }
-    initMap(contours, selectIris);
+    initMap(data.contours, selectIris, previewContent);
     $('atlas-data').hidden = false;
     $('atlas-status').textContent = '';
     updatePeriod();
   } catch {
-    loading = undefined;
     showMarketError();
   }
 }

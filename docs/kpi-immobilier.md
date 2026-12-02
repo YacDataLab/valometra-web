@@ -1,0 +1,29 @@
+# KPI immobiliers du lot 2
+
+Référence : audit des données du 2 décembre 2026, sur `3f6056d`.
+Le jeu publié compte 4 620 lignes, dont 2 450 à Grenoble, du 1er juillet
+2025 au 30 juin 2026. Les 70 secteurs rattachent 2 450 lignes grenobloises
+au total, dont 66 secteurs avec au moins une vente et 62 avec au moins dix.
+Les compteurs sont calculés dans les lignes du jeu. Les totaux annoncés
+par commune dans les métadonnées diffèrent de cinq lignes à l’échelle de
+la métropole. Le total de Grenoble concorde.
+
+- Aperçu : médiane des quotients individuels prix/surface à partir de
+  10 ventes. L’effectif reste affiché sous ce seuil.
+- Prix selon la taille : cinq tranches bornées à 30, 50, 70 et 90 m².
+  Une borne appartient à la tranche qui commence à cette borne. Le prix
+  médian de chaque tranche est masqué sous 10 ventes dans la tranche.
+- Écarts de prix : Q1, médiane et Q3 des prix individuels au m², calculés par
+  interpolation linéaire au rang `(n − 1) × p` en indexation à partir de zéro.
+  L’intervalle central s’affiche sur la période complète à partir de 20 ventes
+  après application des filtres. C’est une description des prix observés.
+- Comparaison : Grenoble inclut le secteur choisi. Les périodes sont
+  identiques entre les deux groupes. Le panneau affiche les deux effectifs.
+
+Le jeu Valometra est non exhaustif. Les lignes publiées ne comportent
+pas d’identifiant de mutation, la déduplication DVF n’est pas vérifiable.
+Le rattachement utilise la position de la parcelle. Les diagnostics connus
+décrivent les lignes renseignées du jeu et ne décrivent pas tout le parc.
+La courbe existante représente les mois disponibles et ne mesure aucune
+tendance annuelle. Les seuils règlent l’affichage. Ils ne mesurent pas la
+représentativité des prix.

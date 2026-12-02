@@ -2,7 +2,7 @@ import { $ } from './dom.js';
 
 const TILES =
   'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
-let map, leafletPromise, selected;
+let map, leafletPromise, selected, preview, tooltip;
 const shapes = new Map();
 
 export function loadLeaflet() {
@@ -50,7 +50,7 @@ function styleShape(code, active = false) {
   const pressed = code === selected;
   shape.setStyle({
     fill: true,
-    fillOpacity: pressed ? 0.18 : 0,
+    fillOpacity: pressed ? 0.18 : active ? 0.09 : 0,
     color: pressed ? '#0891B2' : active ? '#0E7490' : '#475569',
     opacity: pressed ? 1 : active ? 0.95 : 0.65,
     weight: pressed ? 2.8 : active ? 2 : 1.3,
@@ -59,7 +59,15 @@ function styleShape(code, active = false) {
   shape.getElement()?.setAttribute('aria-pressed', String(pressed));
 }
 
+function closePreview() {
+  if (!preview) return;
+  tooltip.remove();
+  styleShape(preview.feature.properties.CODE_IRIS);
+  preview = undefined;
+}
+
 export function highlightIris(code) {
+  closePreview();
   const previous = selected;
   selected = code;
   styleShape(previous);
@@ -71,13 +79,20 @@ export function focusIris(code) {
   shapes.get(code)?.getElement()?.focus({ preventScroll: true });
 }
 
-export function initMap(contours, onSelect) {
+export function initMap(contours, onSelect, previewContent) {
   if (map) {
     map.invalidateSize({ pan: false });
     return;
   }
   map = L.map('market-map', { scrollWheelZoom: true, zoomControl: false, zoomSnap: 0.25 });
   L.control.zoom({ position: 'topright' }).addTo(map);
+  tooltip = L.tooltip({
+    direction: 'auto',
+    offset: [8, 0],
+    opacity: 1,
+    className: 'atlas-preview',
+  });
+  map.on('movestart', closePreview);
   const tiles = L.tileLayer(TILES, {
     maxZoom: 19,
     attribution:
@@ -105,11 +120,32 @@ export function initMap(contours, onSelect) {
     const path = shape.getElement();
     path.setAttribute('tabindex', '0');
     path.setAttribute('role', 'button');
-    path.setAttribute('aria-label', 'IRIS ' + code);
-    shape.on('click', () => onSelect(code));
-    shape.on('mouseover', () => styleShape(code, true));
-    shape.on('mouseout', () => styleShape(code));
+    path.setAttribute('aria-label', 'Secteur ' + code);
+    const show = position => {
+      if (preview !== shape) closePreview();
+      preview = shape;
+      styleShape(code, true);
+      tooltip.setContent(previewContent(code));
+      tooltip.setLatLng(position ?? shape.getCenter()).addTo(map);
+    };
+    shape.on('click', event => {
+      onSelect(code);
+      if (matchMedia('(hover: none)').matches) show(event.latlng);
+    });
+    shape.on('mouseover', event => {
+      if (matchMedia('(any-hover: hover)').matches) show(event.latlng);
+    });
+    shape.on('mouseout', () => {
+      if (preview === shape && matchMedia('(any-hover: hover)').matches) closePreview();
+    });
+    path.addEventListener('focus', () => {
+      if (path.matches(':focus-visible')) show();
+    });
+    path.addEventListener('blur', () => {
+      if (preview === shape) closePreview();
+    });
     path.addEventListener('keydown', event => {
+      if (event.key === 'Escape') closePreview();
       if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault();
       event.stopPropagation();

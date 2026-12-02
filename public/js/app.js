@@ -3,7 +3,7 @@ import { $ } from './dom.js';
 import * as F from './format.js';
 import { state, readJson, loadMarket } from './store.js';
 import { loadLeaflet } from './map.js';
-import { initMarket, renderMarket } from './market.js';
+import { initMarket, showStatistics } from './market.js';
 import { showMarket, showMarketError } from './iris-dashboard.js';
 import { initEstimate } from './estimate.js';
 import './history.js';
@@ -22,7 +22,7 @@ const PAGES = {
   statistiques: {
     title: 'Statistiques du marché — Valometra',
     prepare: () => loadMarket(),
-    show: renderMarket,
+    show: showStatistics,
   },
   method: { title: 'Méthode et limites — Valometra' },
 };
@@ -158,7 +158,10 @@ readJson('data/metadata.json')
     initEstimate(data.towns);
     initMarket(data.towns);
     renderConstellation(data.towns);
-    if (!$('statistiques').hidden && state.market.length) renderMarket();
+    if (!$('statistiques').hidden && state.market.length)
+      showStatistics().catch(() => {
+        $('market-stats').textContent = 'Ventes indisponibles. Rouvrez la page pour réessayer.';
+      });
     $('estimate-button').disabled = false;
     $('model-status').textContent = 'Le moteur se charge lors de la première estimation.';
     performance.mark('valometra-form-ready');
