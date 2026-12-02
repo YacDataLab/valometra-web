@@ -219,17 +219,19 @@ test('view changes are announced and back navigation keeps the scroll position',
   assert.doesNotMatch(share, /history\.replaceState\(null/);
 });
 
-test('the market map is large and zooms with the mouse wheel', () => {
+test('the market is immersive, and each map polygon supports keyboard activation', () => {
   const map = readFileSync(new URL('../public/js/map.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
-  assert.match(map, /L\.map\('market-map', \{ scrollWheelZoom: true \}\)/);
-  assert.match(css, /#market-map \{[^}]*height: clamp\(460px, 88vh, 1000px\)/);
+  assert.match(map, /L\.map\('market-map', \{ scrollWheelZoom: true/);
+  assert.match(map, /path\.setAttribute\('tabindex', '0'\)/);
+  assert.match(map, /path\.addEventListener\('keydown'/);
+  assert.match(css, /\.market-atlas \{[^}]*height: calc\(100dvh/);
 });
 
 test('view changes use a short fade that respects reduced motion', () => {
   const app = readFileSync(new URL('../public/js/app.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
-  assert.match(app, /document\.startViewTransition\(update\)/);
+  assert.match(app, /document\.startViewTransition\(/);
   assert.match(app, /!reduceMotion\.matches/);
   assert.match(css, /::view-transition-old\(root\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*::view-transition-group\(\*\)/);

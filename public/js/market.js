@@ -3,8 +3,6 @@ import { $ } from './dom.js';
 import * as F from './format.js';
 import { config } from './config.js';
 import { state } from './store.js';
-import { hasMap, inView, drawSales, initMap, resetView } from './map.js';
-import { IRIS_TOWN } from './market-iris.js';
 import { combobox, segmented, syncChoice } from './ui.js';
 
 const { esc, money, num, median, measure, binEdge, frDate } = F;
@@ -36,7 +34,6 @@ const MARKET_FIELDS = {
   du: 'from-date',
   au: 'to-date',
   dpe: 'market-dpe',
-  couleur: 'map-color',
 };
 // Reflète les filtres dans l'URL pour pouvoir partager une vue du marché.
 function syncMarketUrl() {
@@ -47,13 +44,14 @@ function syncMarketUrl() {
     url.searchParams.delete(key);
   }
   for (const [key, value] of F.marketQuery(values)) {
-    if (!(key === 'couleur' && value === 'm2')) url.searchParams.set(key, value);
+    url.searchParams.set(key, value);
   }
   history.replaceState(history.state, '', url);
 }
 function applyMarketLink() {
   const shared = F.parseMarket(location.search);
   for (const [key, value] of Object.entries(shared)) {
+    if (!Object.hasOwn(MARKET_FIELDS, key)) continue;
     const field = $(MARKET_FIELDS[key]);
     // Une commune absente de la liste ou une valeur inconnue laisse le filtre vide.
     field.value = value;
@@ -64,26 +62,12 @@ function applyMarketLink() {
 
 function renderMarket() {
   if (!state.metadata) return;
-  const town = $('market-town').value;
-  const mapColor = $('map-color');
-  const outsideGrenoble = town && town !== IRIS_TOWN;
-  if (outsideGrenoble && mapColor.value === 'iris') {
-    mapColor.value = 'm2';
-    syncChoice(mapColor);
-  }
   syncMarketUrl();
-  const base = getBase();
-  filtered = $('visible-only').checked && hasMap() ? base.filter(inView) : base;
+  filtered = getBase();
   const prices = filtered.map(r => r.price),
     m2 = filtered.map(r => r.price / r.surface);
   $('market-stats').innerHTML =
     `<div class="stat"><b>${num(filtered.length)}</b><span>ventes sélectionnées</span></div><div class="stat"><b>${filtered.length ? money(median(m2)) : '—'}</b><span>prix médian / m²</span></div><div class="stat"><b>${filtered.length ? money(median(prices)) : '—'}</b><span>prix médian</span></div>`;
-  $('map-note').textContent = outsideGrenoble
-    ? 'La vue par zones IRIS est disponible pour Grenoble.'
-    : mapColor.value === 'iris'
-      ? 'Cliquez sur une zone ou ouvrez le tableau sous la carte pour consulter ses chiffres.'
-      : 'Les ventes aux mêmes coordonnées sont regroupées. Cliquez sur un point pour les parcourir.';
-  drawSales(base, mapColor.value);
   drawHistogram();
   drawTrend();
   renderRanking();
@@ -202,8 +186,6 @@ for (const id of [
   'from-date',
   'to-date',
   'market-dpe',
-  'map-color',
-  'visible-only',
 ])
   $(id).addEventListener('change', renderMarket);
 $('hist-measure').addEventListener('change', drawHistogram);
@@ -222,11 +204,7 @@ $('reset-market').onclick = () => {
   syncChoice($('market-dpe'));
   $('from-date').value = config.marketStart;
   $('to-date').value = config.referenceDate;
-  $('map-color').value = 'm2';
-  syncChoice($('map-color'));
   syncChoice($('hist-measure'));
-  $('visible-only').checked = false;
-  resetView();
   renderMarket();
 };
 $('export-market').onclick = () => {
@@ -259,18 +237,8 @@ export function initMarket(towns) {
   );
   combobox($('market-town'));
   combobox($('market-dpe'), { filterable: false });
-  segmented($('map-color'));
   segmented($('hist-measure'));
   applyMarketLink();
 }
 
-// Appelé quand l'onglet Marché s'ouvre : prépare la carte puis dessine tout.
-export function showMarket() {
-  initMap(() => {
-    if ($('visible-only').checked) renderMarket();
-  });
-  renderMarket();
-}
-
-export const marketReady = () => !$('market').hidden && state.market.length > 0;
 export { renderMarket };

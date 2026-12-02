@@ -392,14 +392,87 @@
 </div>
 </section>
 <section id="market" class="page" hidden>
-<div class="page-title sr-only">
-<span class="eyebrow">LE MARCHÉ LOCAL</span>
-<h1>Explorer le marché <em>local.</em>
-</h1>
-<p>Ventes d’appartements de juillet 2025 à juin 2026. Filtrez, parcourez la carte et ouvrez le détail d’une vente.</p>
+<div class="market-atlas">
+<div id="market-map" role="region" aria-label="Carte interactive des zones IRIS de Grenoble"></div>
+<p id="atlas-tiles-status" role="status" hidden>Fond IGN partiellement indisponible.</p>
+<aside class="market-drawer" aria-labelledby="market-title">
+<header class="atlas-header">
+<div><p class="atlas-brand">VALOMETRA <span> / </span> GRENOBLE</p>
+<h1 id="market-title">Marché immobilier</h1></div>
+<button id="atlas-toggle" type="button" aria-controls="atlas-body" aria-expanded="true">Réduire</button>
+</header>
+<div id="atlas-body" class="atlas-body">
+<div class="atlas-context">
+<button id="iris-close" type="button" aria-label="Retour à Grenoble" title="Retour à Grenoble" hidden><svg class="icon atlas-back" aria-hidden="true"><use href="icons.svg#i-arrow-right"/></svg></button>
+<svg class="icon atlas-location" aria-hidden="true"><use href="icons.svg#i-building-community"/></svg>
+<h2 id="iris-heading">Vue générale de Grenoble</h2>
 </div>
-<div class="market-layout">
-<div class="market-side">
+<p id="atlas-status" role="status">Chargement des données…</p>
+<p id="atlas-instruction">Sélectionnez un secteur sur la carte.</p>
+<div id="atlas-data" hidden>
+<fieldset class="atlas-dates">
+<legend>Période des ventes</legend>
+<label>Du <input id="atlas-from" type="date"></label>
+<label>Au <input id="atlas-to" type="date"></label>
+</fieldset>
+<p id="atlas-period" class="atlas-period"></p>
+<div role="tablist" aria-label="Indicateurs" class="atlas-tabs">
+<button id="atlas-tab-prix" role="tab" aria-selected="true" aria-controls="atlas-prix">Prix</button>
+<button id="atlas-tab-logements" role="tab" aria-selected="false" aria-controls="atlas-logements" tabindex="-1">Logements</button>
+</div>
+<p id="atlas-announcement" class="sr-only" aria-live="polite"></p>
+<dl class="atlas-kpis atlas-overview">
+<div><dt>Prix médian au m²</dt><dd id="iris-median"></dd></div>
+<div class="atlas-ring" id="atlas-below"><dt>Sous la médiane de Grenoble</dt><dd><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="atlas-ring-track" cx="32" cy="32" r="27"/><circle class="atlas-ring-value" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></dd></div>
+<div class="atlas-ring" id="atlas-efficient"><dt>DPE A à C</dt><dd><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="atlas-ring-track" cx="32" cy="32" r="27"/><circle class="atlas-ring-value" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></dd></div>
+</dl>
+<p class="atlas-sample"><strong id="iris-count"></strong> ventes du jeu · <span id="atlas-known"></span></p>
+<p id="iris-result-status" hidden></p>
+<p id="atlas-dpe-status" class="atlas-period" hidden>DPE A à C indisponible sous 10 diagnostics valides.</p>
+<div id="atlas-prix" role="tabpanel" aria-labelledby="atlas-tab-prix" tabindex="0">
+<section class="atlas-section">
+<h3>Distribution des prix au m²</h3>
+<ul id="atlas-distribution" class="atlas-distribution"></ul>
+<p id="atlas-distribution-empty" hidden>Données insuffisantes.</p>
+</section>
+<section class="atlas-section">
+<h3>Ventes par mois</h3>
+<ul id="atlas-months" class="atlas-distribution"></ul>
+<p id="atlas-months-empty" hidden>Données insuffisantes.</p>
+</section>
+<div id="atlas-comparison-card" class="atlas-section" hidden>Écart avec Grenoble <strong id="atlas-comparison"></strong></div>
+</div>
+<div id="atlas-logements" role="tabpanel" aria-labelledby="atlas-tab-logements" tabindex="0" hidden>
+<section class="atlas-section">
+<h3>Distribution des surfaces</h3>
+<p>Surface médiane <strong id="atlas-area"></strong></p>
+<ul id="atlas-areas" class="atlas-distribution"></ul>
+<p id="atlas-areas-empty" hidden>Données insuffisantes.</p>
+</section>
+<section class="atlas-section">
+<h3>Diagnostics énergétiques</h3>
+<ul id="atlas-dpe" class="atlas-distribution"></ul>
+<p id="atlas-dpe-empty" hidden>Données insuffisantes.</p>
+</section>
+</div>
+<p class="atlas-source-label">Source · Ventes d’appartements du jeu Valometra</p>
+<details class="atlas-sources">
+<summary>Sources et méthode</summary>
+<p>Ventes d’appartements du jeu Valometra, non exhaustif. Les lignes publiées ne permettent pas de vérifier le dédoublonnage par mutation. Les ventes sont rattachées à un IRIS unique selon les coordonnées de leur parcelle.</p>
+<p>Un IRIS est une zone statistique de l’INSEE. Contours IGN 2022 et fond Plan IGN. Le prix médian et la distribution sont affichés à partir de 10 ventes.</p>
+</details>
+</div>
+</div>
+</aside>
+</div>
+</section>
+<section id="statistiques" class="page" hidden>
+<div class="page-title">
+<span class="eyebrow">LE MARCHÉ LOCAL</span>
+<h1>Les chiffres <em>du marché.</em></h1>
+<p>Indicateurs calculés sur les ventes retenues par les filtres ci-dessous.</p>
+</div>
+<div class="market-content">
 <aside class="panel filters">
 <h2>Vos filtres</h2>
 <label>Commune<select id="market-town">
@@ -434,15 +507,6 @@
 <option>G</option>
 </select>
 </label>
-<label>Couleur de la carte<select id="map-color">
-<option value="m2">Prix au m²</option>
-<option value="price">Prix total</option>
-<option value="surface">Surface</option>
-<option value="iris">Zones IRIS · prix médian au m²</option>
-</select>
-</label>
-<label class="check">
-<input id="visible-only" type="checkbox">Limiter les statistiques à la zone visible</label>
 <div class="actions">
 <button class="secondary" id="reset-market">Réinitialiser</button>
 <button class="secondary" id="export-market">
@@ -452,33 +516,6 @@
 </div>
 <p class="hint">Les coordonnées sont celles de la parcelle : un point n’identifie pas un logement précis.</p>
 </aside>
-<p class="hint" id="map-note">Les ventes situées aux mêmes coordonnées sont regroupées ; cliquez sur un point pour les parcourir.</p>
-</div>
-<div class="map-column">
-<div class="map-wrap">
-<div id="market-map" aria-label="Carte des ventes immobilières">
-</div>
-<div id="map-legend" aria-live="polite">
-</div>
-</div>
-<details id="market-iris-details" hidden>
-<summary>Données par quartier IRIS de Grenoble</summary>
-<table>
-<thead><tr><th scope="col">IRIS</th><th scope="col">Ventes</th><th scope="col">Prix médian au m²</th></tr></thead>
-<tbody id="market-iris-rows"></tbody>
-</table>
-</details>
-</div>
-</div>
-</section>
-<section id="statistiques" class="page" hidden>
-<div class="page-title">
-<span class="eyebrow">LE MARCHÉ LOCAL</span>
-<h1>Les chiffres <em>du marché.</em></h1>
-<p>Indicateurs calculés sur les ventes retenues par les filtres de la page Marché.</p>
-<p class="hint"><a href="#market">Modifier les filtres</a></p>
-</div>
-<div class="market-content">
 <div class="stats" id="market-stats" aria-live="polite">
 </div>
 <div class="panel">

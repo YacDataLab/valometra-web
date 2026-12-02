@@ -3,7 +3,8 @@ import { $ } from './dom.js';
 import * as F from './format.js';
 import { state, readJson, loadMarket } from './store.js';
 import { loadLeaflet } from './map.js';
-import { initMarket, showMarket, marketReady, renderMarket } from './market.js';
+import { initMarket, renderMarket } from './market.js';
+import { showMarket, showMarketError } from './iris-dashboard.js';
 import { initEstimate } from './estimate.js';
 import './history.js';
 import './form-flow.js';
@@ -83,22 +84,27 @@ async function route(event) {
         (document.querySelector('.site-nav [aria-current="page"]')?.textContent.trim() ?? '');
     }
   };
-  if (event?.type === 'hashchange' && document.startViewTransition && !reduceMotion.matches)
-    document.startViewTransition(update);
-  else update();
+  if (event?.type === 'hashchange' && document.startViewTransition && !reduceMotion.matches) {
+    await document.startViewTransition(() => {
+      if (current === navigation) update();
+    }).updateCallbackDone;
+  } else update();
+  if (current !== navigation) return;
   const page = PAGES[id];
   if (!page.prepare) return;
-  $('market-stats').textContent = 'Chargement des ventes…';
+  if (id === 'statistiques') $('market-stats').textContent = 'Chargement des ventes…';
   try {
     await page.prepare();
     if (current === navigation) {
-      page.show();
+      await page.show();
       // La page ne prend sa hauteur finale qu'ici : la position mémorisée est rétablie maintenant.
-      if (restore !== undefined) window.scrollTo(0, restore);
+      if (current === navigation && restore !== undefined) window.scrollTo(0, restore);
     }
   } catch {
-    if (current === navigation)
-      $('market-stats').textContent = 'Ventes indisponibles. Rouvrez l’explorateur pour réessayer.';
+    if (current === navigation) {
+      if (id === 'market') showMarketError();
+      else $('market-stats').textContent = 'Ventes indisponibles. Rouvrez la page pour réessayer.';
+    }
   }
 }
 
@@ -152,8 +158,7 @@ readJson('data/metadata.json')
     initEstimate(data.towns);
     initMarket(data.towns);
     renderConstellation(data.towns);
-    if (marketReady()) showMarket();
-    else if (!$('statistiques').hidden) renderMarket();
+    if (!$('statistiques').hidden && state.market.length) renderMarket();
     $('estimate-button').disabled = false;
     $('model-status').textContent = 'Le moteur se charge lors de la première estimation.';
     performance.mark('valometra-form-ready');
