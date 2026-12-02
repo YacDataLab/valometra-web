@@ -1,28 +1,12 @@
 import { $ } from './dom.js';
+import { darkenIgnStyle } from './plan-ign-dark.js';
+import { readJson } from './store.js';
 
-const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark';
+const IGN_STYLE = 'https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/gris.json';
 const MAPLIBRE = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/';
 const LEAFLET_ADAPTER =
   'https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js';
-const DARK_PAINT = [
-  ['background', 'background-color', '#101923'],
-  ['water', 'fill-color', '#122433'],
-  ['landuse_residential', 'fill-color', '#1B2A34'],
-  ['landuse_residential', 'fill-opacity', 1],
-  ['building', 'fill-color', '#293B47'],
-  ['building', 'fill-outline-color', '#3C505D'],
-  ['highway_minor', 'line-color', '#344653'],
-  ['highway_major_inner', 'line-color', '#607987'],
-  ['highway_major_subtle', 'line-color', '#607987'],
-  ['highway_motorway_inner', 'line-color', '#67838F'],
-  ['highway_motorway_subtle', 'line-color', '#67838F'],
-  ['highway_name_other', 'text-color', '#B4C7D0'],
-  ['highway_name_other', 'text-halo-color', '#101923'],
-  ['highway_name_motorway', 'text-color', '#C6D9E1'],
-  ['water_name', 'text-color', '#9ABFCC'],
-  ['water_name', 'text-halo-color', '#101923'],
-];
-let map, leafletPromise, selected, preview, tooltip;
+let map, leafletPromise, selected, preview, tooltip, vectorHighlights;
 const shapes = new Map();
 
 export function loadLeaflet() {
@@ -69,7 +53,7 @@ function styleShape(code, active = false) {
   const pressed = code === selected;
   shape.setStyle({
     fill: true,
-    fillOpacity: pressed ? 0.32 : active ? 0.22 : 0,
+    fillOpacity: pressed ? 0.24 : active ? 0.16 : 0,
     color: pressed ? '#B6F3E5' : active ? '#8CE0CE' : '#638394',
     opacity: pressed ? 1 : active ? 0.95 : 0.65,
     weight: pressed ? 2.8 : active ? 2 : 1.3,
@@ -83,6 +67,7 @@ function closePreview() {
   tooltip.remove();
   styleShape(preview.feature.properties.CODE_IRIS);
   preview = undefined;
+  updateVectorHighlights();
 }
 
 export function highlightIris(code) {
@@ -92,17 +77,30 @@ export function highlightIris(code) {
   styleShape(previous);
   styleShape(code);
   shapes.get(code)?.bringToFront();
+  updateVectorHighlights();
 }
 
 export function focusIris(code) {
   shapes.get(code)?.getElement()?.focus({ preventScroll: true });
 }
 
-async function addDarkBasemap() {
+function updateVectorHighlights() {
+  if (!vectorHighlights) return;
+  const hover = preview?.feature.properties.CODE_IRIS;
+  vectorHighlights.setFilter('valometra-hover', [
+    '==',
+    ['get', 'CODE_IRIS'],
+    hover && hover !== selected ? hover : '',
+  ]);
+  vectorHighlights.setFilter('valometra-selected', ['==', ['get', 'CODE_IRIS'], selected ?? '']);
+}
+
+async function addDarkBasemap(contours) {
   const status = $('atlas-tiles-status');
   const container = map.getContainer();
   try {
-    await Promise.all([
+    const [style] = await Promise.all([
+      readJson(IGN_STYLE),
       loadAsset('link', {
         rel: 'stylesheet',
         href: MAPLIBRE + 'maplibre-gl.css',
@@ -120,17 +118,36 @@ async function addDarkBasemap() {
       crossOrigin: 'anonymous',
       integrity: 'sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS',
     });
-    const vector = L.maplibreGL({ style: DARK_STYLE, interactive: false });
+    const vector = L.maplibreGL({
+      style: darkenIgnStyle(style),
+      interactive: false,
+      attributionControl: {
+        customAttribution: '© <a href="https://www.ign.fr/">IGN</a> · Plan IGN',
+      },
+    });
     vector.addTo(map);
     const renderer = vector.getMaplibreMap();
-    renderer.on('style.load', () => {
-      for (const [layer, property, value] of DARK_PAINT)
-        if (renderer.getLayer(layer)) renderer.setPaintProperty(layer, property, value);
-      for (const { id } of renderer.getStyle().layers) {
-        if (!id.startsWith('place_')) continue;
-        renderer.setPaintProperty(id, 'text-color', '#C2D3DB');
-        renderer.setPaintProperty(id, 'text-halo-color', '#101923');
+    renderer.once('load', () => {
+      renderer.addSource('valometra-sectors', { type: 'geojson', data: contours });
+      const firstLabel = renderer.getStyle().layers.find(layer => layer.type === 'symbol')?.id;
+      for (const [id, color, opacity] of [
+        ['valometra-hover', '#287D75', 0.16],
+        ['valometra-selected', '#226B78', 0.24],
+      ]) {
+        renderer.addLayer(
+          {
+            id,
+            type: 'fill',
+            source: 'valometra-sectors',
+            filter: ['==', ['get', 'CODE_IRIS'], ''],
+            paint: { 'fill-color': color, 'fill-opacity': opacity },
+          },
+          firstLabel,
+        );
       }
+      vectorHighlights = renderer;
+      updateVectorHighlights();
+      container.dataset.ignHighlights = 'true';
     });
     renderer.on('error', () => {
       status.hidden = false;
@@ -189,6 +206,7 @@ export function initMap(contours, onSelect, previewContent) {
       if (preview !== shape) closePreview();
       preview = shape;
       styleShape(code, true);
+      updateVectorHighlights();
       tooltip.setContent(previewContent(code));
       tooltip.setLatLng(position ?? shape.getCenter()).addTo(map);
     };
@@ -218,5 +236,5 @@ export function initMap(contours, onSelect, previewContent) {
     styleShape(code);
   });
 
-  void addDarkBasemap();
+  void addDarkBasemap(contours);
 }

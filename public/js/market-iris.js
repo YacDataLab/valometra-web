@@ -3,6 +3,14 @@ import { irisAtPoint } from './iris.js';
 
 export const IRIS_TOWN = '38185';
 export const MIN_IRIS_SALES = 10;
+// Marché protège le prix et la surface d'une vente isolée. Les analyses détaillées gardent leurs seuils.
+export const MIN_MARKET_AGGREGATE = 2;
+
+export function salesCoverage(count) {
+  if (!count) return 'Aucune donnée';
+  if (count < MIN_IRIS_SALES) return 'Très peu de données';
+  return count < 20 ? 'Données limitées' : 'Données plus nombreuses';
+}
 export const PRICE_BREAKS = [2500, 3500, 4500, 5500];
 export const AREA_BREAKS = [30, 50, 70, 90];
 export const DPE_CLASSES = [...'ABCDEFG'];
@@ -64,17 +72,17 @@ export function irisPeriod(rows, from = '', to = '') {
     : [null, null];
 }
 
-export function summarizeSales(rows, start, end, breaks = PRICE_BREAKS) {
+export function summarizeSales(rows, start, end, breaks = PRICE_BREAKS, minimum = MIN_IRIS_SALES) {
   const sales = rows.filter(row => row.date >= start && row.date <= end);
   const count = sales.length;
   const prices = sales.map(row => row.price / row.surface);
   const summary = {
     count,
-    median: count >= MIN_IRIS_SALES ? median(prices) : null,
+    median: count >= minimum ? median(prices) : null,
     area: count ? median(sales.map(row => row.surface)) : null,
     distribution: [],
   };
-  if (count < MIN_IRIS_SALES) return summary;
+  if (count < minimum) return summary;
   summary.distribution = histogram(prices, breaks);
   return summary;
 }
@@ -105,33 +113,36 @@ export function compareMedian(local, reference) {
   return local === null || reference === null ? null : (local / reference - 1) * 100;
 }
 
-export function sectorMetrics(rows, start, end, referenceMedian) {
+export function sectorMetrics(rows, start, end, referenceMedian, minimum = MIN_IRIS_SALES) {
   const sales = rows.filter(row => row.date >= start && row.date <= end);
   const known = sales.filter(row => DPE_CLASSES.includes(row.dpe));
   const efficient = known.filter(row => ['A', 'B', 'C'].includes(row.dpe)).length;
-  const enough = sales.length >= MIN_IRIS_SALES;
+  const enough = sales.length >= minimum;
+  const hasSales = sales.length > 0;
+  const belowCount =
+    referenceMedian === null || !hasSales
+      ? null
+      : sales.filter(row => row.price / row.surface < referenceMedian).length;
   const dpe = DPE_CLASSES.map(grade => known.filter(row => row.dpe === grade).length);
   dpe.push(sales.length - known.length);
   const monthly = new Map();
-  if (enough)
+  if (hasSales)
     for (
       const date = new Date(start.slice(0, 7) + '-01T00:00:00Z');
       date.toISOString().slice(0, 7) <= end.slice(0, 7);
       date.setUTCMonth(date.getUTCMonth() + 1)
     )
       monthly.set(date.toISOString().slice(0, 7), 0);
-  if (enough)
+  if (hasSales)
     for (const row of sales) {
       const month = row.date.slice(0, 7);
       monthly.set(month, monthly.get(month) + 1);
     }
   return {
-    below:
-      enough && referenceMedian !== null
-        ? (100 * sales.filter(row => row.price / row.surface < referenceMedian).length) /
-          sales.length
-        : null,
+    below: enough && belowCount !== null ? (100 * belowCount) / sales.length : null,
+    belowCount,
     efficient: known.length >= MIN_IRIS_SALES ? (100 * efficient) / known.length : null,
+    efficientCount: efficient,
     known: known.length,
     area: enough
       ? histogram(

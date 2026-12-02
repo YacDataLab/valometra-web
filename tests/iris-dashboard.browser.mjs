@@ -6,7 +6,7 @@ import { securityHeaders } from '../worker/security.mjs';
 import { decodeMarket } from '../public/js/store.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const origin = process.env.VALOMETRA_URL || 'http://127.0.0.1:18756';
+const origin = process.env.VALOMETRA_URL || 'http://127.0.0.1:18758';
 const artifacts = process.env.VALOMETRA_CAPTURES;
 const browser = await chromium.launch({
   executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
@@ -21,7 +21,7 @@ const summary = createIrisSummary(contours)(
 const empty = contours.features.find(feature => !summary.has(feature.properties.CODE_IRIS))
   .properties.CODE_IRIS;
 const path = '#market-map .leaflet-overlay-pane path';
-const basemap = /tiles\.openfreemap\.org/;
+const basemap = /data\.geopf\.fr\/annexes\/ressources\/vectorTiles\/styles/;
 
 async function capture(page, name) {
   if (!artifacts) return;
@@ -78,9 +78,9 @@ const findSectorPoint = page =>
 
 try {
   if (artifacts) await mkdir(artifacts, { recursive: true });
-  for (const width of [1440, 1920, 390]) {
+  for (const width of [1440, 768, 390, 320]) {
     const context = await browser.newContext({
-      viewport: { width, height: width === 1920 ? 1080 : width === 1440 ? 900 : 844 },
+      viewport: { width, height: width === 1440 ? 900 : 844 },
       ignoreHTTPSErrors: true,
       locale: 'fr-FR',
       reducedMotion: 'reduce',
@@ -117,7 +117,7 @@ try {
     const hovered = page.getByRole('button', { name: hit.name, exact: true });
     assert.equal(await hovered.getAttribute('stroke-width'), '2');
     assert.equal(await hovered.getAttribute('stroke'), '#8CE0CE');
-    assert.equal(await hovered.getAttribute('fill-opacity'), '0.22');
+    assert.equal(await hovered.getAttribute('fill-opacity'), '0.16');
     await page.locator('.atlas-preview').waitFor();
     assert.match(
       await page.locator('.atlas-preview').textContent(),
@@ -135,10 +135,10 @@ try {
     await page.mouse.click(hit.x, hit.y);
     await exactText(page, '#iris-heading', hit.name);
     assert.equal(await hovered.getAttribute('aria-pressed'), 'true');
-    assert.equal(await hovered.getAttribute('fill-opacity'), '0.32');
+    assert.equal(await hovered.getAttribute('fill-opacity'), '0.24');
     assert.equal(await hovered.getAttribute('stroke'), '#B6F3E5');
     await page.mouse.move(2, 2);
-    assert.equal(await hovered.getAttribute('fill-opacity'), '0.32');
+    assert.equal(await hovered.getAttribute('fill-opacity'), '0.24');
 
     assert.deepEqual(await centerZoom(page), original);
 
@@ -149,7 +149,7 @@ try {
     assert.equal((await page.locator('#iris-median').textContent()).replace(/\s/g, ''), '3208€/m²');
     assert.equal(await page.locator('#atlas-distribution li').count(), 5);
     assert.equal(await page.locator('#atlas-months li').count(), 12);
-    assert.equal(await page.locator(path + '[fill-opacity="0.32"]').count(), 1);
+    assert.equal(await page.locator(path + '[fill-opacity="0.24"]').count(), 1);
     assert.equal(await page.locator(path + '[fill-opacity="0"]').count(), 69);
     assert.match(await page.locator('#atlas-below dd').textContent(), /%/);
     await page.getByRole('tab', { name: 'Prix' }).press('ArrowRight');
@@ -168,15 +168,33 @@ try {
     await exactText(page, '#iris-heading', 'Secteur 381850102');
     await capture(page, width + '-iris');
     await page.locator('#atlas-months li').last().scrollIntoViewIfNeeded();
-    assert.ok(
-      (await page.locator('#atlas-body').evaluate(node => node.scrollTop > 0)) || width === 1920,
+    assert.ok(await page.locator('#atlas-month-chart').evaluate(node => node.offsetHeight < 250));
+    assert.match(
+      await page.locator('#atlas-months button').first().getAttribute('aria-label'),
+      /juil.*vente/,
     );
+    const monthBar = page.locator('#atlas-months button').first();
+    await monthBar.press('Enter');
+    assert.equal(await monthBar.getAttribute('aria-pressed'), 'true');
     await capture(page, width + '-volumes');
     await page.locator('#theme-toggle').click();
     assert.equal(await page.locator('html').getAttribute('data-vm-theme'), 'sombre');
     await capture(page, width + '-iris-theme-sombre');
     await page.locator('#theme-toggle').click();
 
+    if (width === 1440) {
+      await page.getByRole('button', { name: 'Secteur 381850609', exact: true }).press('Enter');
+      await exactText(page, '#iris-count', '6');
+      assert.match(await page.locator('#iris-median').textContent(), /€/);
+      assert.match(await page.locator('#atlas-efficient dd span').textContent(), /sur 4/);
+      await page.getByText('Qualité des données', { exact: false }).first().click();
+      assert.match(await page.locator('#atlas-quality-energy').textContent(), /4 sur 6/);
+      await page.getByRole('button', { name: 'Secteur 381850610', exact: true }).press('Enter');
+      await exactText(page, '#iris-count', '1');
+      assert.equal(await page.locator('#iris-median').textContent(), '—');
+      assert.equal(await page.locator('#atlas-dpe-status').isVisible(), true);
+      await reliable.press('Enter');
+    }
     await page.locator('#atlas-from').fill('2026-01-01');
     await page.locator('#atlas-from').dispatchEvent('change');
     assert.notEqual(await page.locator('#iris-count').textContent(), '66');

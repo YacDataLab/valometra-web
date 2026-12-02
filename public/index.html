@@ -424,12 +424,18 @@
 <dl class="atlas-kpis atlas-overview">
 <div><dt>Prix médian au m²</dt><dd id="iris-median"></dd></div>
 <div class="atlas-ring" id="atlas-below"><dt>Sous la médiane de Grenoble</dt><dd><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="atlas-ring-track" cx="32" cy="32" r="27"/><circle class="atlas-ring-value" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></dd></div>
-<div class="atlas-ring" id="atlas-efficient"><dt>DPE A à C</dt><dd><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="atlas-ring-track" cx="32" cy="32" r="27"/><circle class="atlas-ring-value" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></dd></div>
+<div class="atlas-ring" id="atlas-efficient"><dt>Bonne performance énergétique <small>Classés A, B ou C</small></dt><dd><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="atlas-ring-track" cx="32" cy="32" r="27"/><circle class="atlas-ring-value" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></dd></div>
 </dl>
-<p class="atlas-sample"><strong id="iris-count"></strong> ventes du jeu · <span id="atlas-known"></span></p>
+<p class="atlas-sample"><strong id="iris-count"></strong> <span id="atlas-count-label">ventes prises en compte</span> · <span id="atlas-known"></span></p>
 <a id="atlas-details" class="atlas-details" href="#statistiques">Voir les prix en détail</a>
 <p id="iris-result-status" hidden></p>
-<p id="atlas-dpe-status" class="atlas-period" hidden>DPE A à C indisponible sous 10 diagnostics valides.</p>
+<details class="atlas-quality">
+<summary><span aria-hidden="true">ⓘ</span> Qualité des données <strong id="atlas-quality-level"></strong></summary>
+<p id="atlas-quality-prices"></p>
+<p id="atlas-quality-energy"></p>
+<p>Peu de ventes peuvent donner des chiffres instables. Le jeu Valometra ne couvre pas toutes les ventes.</p>
+</details>
+<p id="atlas-dpe-status" class="atlas-period" hidden>Aucun classement énergétique disponible.</p>
 <div id="atlas-prix" role="tabpanel" aria-labelledby="atlas-tab-prix" tabindex="0">
 <section class="atlas-section">
 <h3>Distribution des prix au m²</h3>
@@ -438,7 +444,10 @@
 </section>
 <section class="atlas-section">
 <h3>Ventes par mois</h3>
-<ul id="atlas-months" class="atlas-distribution"></ul>
+<div id="atlas-month-chart" class="atlas-month-chart">
+<div id="atlas-month-scale" class="atlas-month-scale" aria-hidden="true"></div>
+<ul id="atlas-months" aria-label="Ventes prises en compte par mois"></ul>
+</div>
 <p id="atlas-months-empty" hidden>Données insuffisantes.</p>
 </section>
 <div id="atlas-comparison-card" class="atlas-section" hidden>Écart avec Grenoble <strong id="atlas-comparison"></strong><p id="atlas-comparison-count" class="atlas-period"></p></div>
@@ -460,7 +469,7 @@
 <details class="atlas-sources">
 <summary>Sources et méthode</summary>
 <p>Ventes d’appartements du jeu Valometra, non exhaustif. Les lignes publiées ne permettent pas de vérifier le dédoublonnage par mutation. Les ventes sont rattachées à un IRIS unique selon les coordonnées de leur parcelle.</p>
-<p>Un IRIS est une zone statistique de l’INSEE. Contours IGN 2022 et fond OpenFreeMap à partir d’OpenStreetMap. Le prix médian et la distribution sont affichés à partir de 10 ventes.</p>
+<p>Un IRIS est une zone statistique de l’INSEE. Contours IGN 2022 et fond vectoriel Plan IGN. Le prix médian et la surface du panneau sont affichés à partir de deux ventes pour éviter d’isoler une vente. Le diagnostic énergétique classe les logements de A (moins énergivore) à G (plus énergivore).</p>
 </details>
 </div>
 </div>

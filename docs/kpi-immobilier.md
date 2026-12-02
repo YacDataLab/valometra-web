@@ -9,7 +9,7 @@ par commune dans les métadonnées diffèrent de cinq lignes à l’échelle de
 la métropole. Le total de Grenoble concorde.
 
 - Aperçu : médiane des quotients individuels prix/surface à partir de
-  10 ventes. L’effectif reste affiché sous ce seuil.
+  deux ventes dans Marché. L’effectif reste affiché pour une vente isolée.
 - Prix selon la taille : cinq tranches bornées à 30, 50, 70 et 90 m².
   Une borne appartient à la tranche qui commence à cette borne. Le prix
   médian de chaque tranche est masqué sous 10 ventes dans la tranche.
@@ -27,3 +27,22 @@ décrivent les lignes renseignées du jeu et ne décrivent pas tout le parc.
 La courbe existante représente les mois disponibles et ne mesure aucune
 tendance annuelle. Les seuils règlent l’affichage. Ils ne mesurent pas la
 représentativité des prix.
+
+## Issue #36 · Qualité des données
+
+Sur l’année complète, quatre secteurs sont vides, quatre ont de 1 à 9
+ventes, neuf ont de 10 à 19 ventes et 53 en ont 20 ou plus. Les catégories
+« Aucune donnée », « Très peu de données », « Données limitées » et
+« Données plus nombreuses » décrivent ces groupes. Les catégories
+s’appliquent séparément aux ventes et aux diagnostics valides. Elles sont
+proposées pour validation et ne limitent pas l’accès aux chiffres.
+
+Sur Marché, à partir de deux ventes, les médianes de prix et de surface
+restent consultables. Pour une vente isolée, ces deux chiffres sont masqués
+pour éviter de révéler le prix ou la surface d’une seule vente via
+l’agrégat. Les effectifs restent visibles. Pour les petits groupes, les
+anneaux annoncent des nombres absolus avec leur dénominateur. Un diagnostic
+absent ne retire pas la vente des calculs de prix. La définition A à G
+et la non-exhaustivité restent accessibles dans Sources et méthode.
+Les seuils du lot 2 propres aux comparaisons par taille et aux écarts de
+prix sur Statistiques sont conservés.

@@ -2168,3 +2168,96 @@ body:has(#market:not([hidden])) .site-footer {
   flex-wrap: wrap;
   gap: 8px 16px;
 }
+
+.atlas-overview dt small {
+  display: block;
+  margin-top: 2px;
+  color: var(--market-text-muted);
+}
+.atlas-quality {
+  margin-block: 4px 2px;
+  font-size: 0.75rem;
+  color: var(--market-text-muted);
+}
+.atlas-quality summary {
+  display: flex;
+  gap: 5px;
+  cursor: pointer;
+  color: var(--market-text);
+  align-items: baseline;
+  flex-wrap: wrap;
+  min-height: 24px;
+  padding: 3px 22px 3px 0;
+  font-size: 0.75rem;
+}
+.atlas-quality summary strong {
+  font-size: 0.6875rem;
+  color: #bceadd;
+}
+.atlas-quality p + p {
+  margin-top: 4px;
+}
+.atlas-month-chart {
+  --month-plot: 224px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px;
+}
+.atlas-month-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: var(--month-plot);
+  color: var(--market-text-muted);
+  font-size: 0.6875rem;
+}
+#atlas-months {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+  list-style: none;
+  background: linear-gradient(to bottom, var(--market-track) 1px, transparent 1px) 0 0 / 100%
+    calc(var(--month-plot) / 2);
+}
+#atlas-months li {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+}
+#atlas-months button {
+  position: relative;
+  height: var(--month-plot);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+#atlas-months button::before {
+  content: '';
+  position: absolute;
+  inset: auto 18% 0;
+  height: var(--month-height);
+  min-height: 1px;
+  background: var(--market-teal);
+}
+#atlas-months button:is(:hover, :focus-visible, [aria-pressed='true'])::after {
+  content: attr(data-count);
+  position: absolute;
+  inset: auto 0 3px;
+  background: var(--market-panel-bg);
+  color: var(--market-text);
+  z-index: 1;
+}
+#atlas-months li span {
+  text-align: center;
+  font-size: 0.625rem;
+  color: var(--market-text-muted);
+  background: var(--market-panel-bg);
+}
+
+#market-map[data-ign-highlights] .leaflet-overlay-pane path {
+  fill-opacity: 0;
+}

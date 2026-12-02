@@ -7,6 +7,9 @@ import {
   compareMedian,
   createIrisSummary,
   irisPeriod,
+  MIN_MARKET_AGGREGATE,
+  PRICE_BREAKS,
+  salesCoverage,
   summarizeSales,
   sectorMetrics,
 } from '../public/js/market-iris.js';
@@ -179,4 +182,27 @@ test('la moitié centrale des prix est calculée sur la période complète à pa
   assert.equal(priceDetails(rows, false).spread, null);
   assert.deepEqual(priceDetails(rows.slice(0, 20), true).spread, [5.75, 10.5, 15.25]);
   assert.deepEqual(priceDetails(rows, true).spread, [6, 11, 16]);
+});
+
+test('les petits groupes restent consultables sans isoler le prix d’une vente', () => {
+  const period = ['2025-07-01', '2026-06-30'];
+  const rows = [
+    { date: '2025-09-01', price: 60000, surface: 30, dpe: 'A' },
+    { date: '2025-10-01', price: 120000, surface: 40, dpe: 'G' },
+  ];
+  assert.equal(
+    summarizeSales(rows.slice(0, 1), ...period, PRICE_BREAKS, MIN_MARKET_AGGREGATE).median,
+    null,
+  );
+  assert.equal(summarizeSales(rows, ...period, PRICE_BREAKS, MIN_MARKET_AGGREGATE).median, 2500);
+  const energy = sectorMetrics(rows, ...period, 2500, MIN_MARKET_AGGREGATE);
+  assert.deepEqual([energy.known, energy.efficientCount, energy.efficient], [2, 1, null]);
+  assert.equal(energy.monthly.size, 12);
+  assert.deepEqual([0, 9, 10, 19, 20].map(salesCoverage), [
+    'Aucune donnée',
+    'Très peu de données',
+    'Données limitées',
+    'Données limitées',
+    'Données plus nombreuses',
+  ]);
 });
