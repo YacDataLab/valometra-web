@@ -98,8 +98,23 @@ npx --yes wrangler@4.166.0 d1 execute valometra-dataviz-local \
   --persist-to dist/dataviz-d1-local --file dist/dataviz.sql
 ```
 
-Le site actuel n’est pas relié à ces tables. `data-platform/queries.sql`
-contient les premières requêtes de référence pour les visualisations.
+## Raccordement du Worker de test
+
+Le panneau Marché utilise l’API du Worker de test pour lire les agrégats de
+`valometra-dataviz`. Il conserve `market.json` sur la période couverte par
+ce fichier si l’API est indisponible. `data-platform/queries.sql` contient
+des requêtes de référence, et `worker/dvf.mjs` définit les calculs de l’API.
+
+Dans GitHub, renseigner la variable **`VALOMETRA_DATAVIZ_DATABASE_ID`**
+avec l’UUID de la base D1 existante, depuis **Settings → Secrets and variables
+→ Actions → Variables**. Le job de test passe cette valeur à
+`scripts/build_cloudflare.py --test`. Le script arrête le build avant le
+déploiement si la variable est absente ou invalide. Il génère uniquement
+le binding `DATAVIZ_DB` pour `valometra-test`.
+
+Après un déploiement de test, se connecter et vérifier dans Marché que la
+source affichée est « Demandes de valeurs foncières ». Sans identifiants,
+l’API et les ressources statiques doivent répondre HTTP 401.
 
 ## Vérification sur les sources réelles
 

@@ -305,6 +305,54 @@ try {
   await navigation.close();
   console.log('Navigation entre les vues avec transition OK');
   console.log('Panne des contours, relance et panne de tuiles OK');
+
+  const dvfOrigin = process.env.VALOMETRA_DVF_URL;
+  if (dvfOrigin) {
+    for (const width of [1440, 390]) {
+      const connected = await browser.newContext({
+        httpCredentials: { username: 'guillaume', password: 'fixture-one' },
+        viewport: { width, height: 900 },
+        serviceWorkers: 'block',
+        reducedMotion: 'reduce',
+        locale: 'fr-FR',
+      });
+      const page = await connected.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.route(basemap, route => route.abort());
+      await page.goto(dvfOrigin + '/#market');
+      await exactText(page, '#atlas-source', 'Source · Demandes de valeurs foncières');
+      await exactText(page, '#iris-count', '11');
+      await page.getByRole('button', { name: 'Secteur 381850401', exact: true }).press('Enter');
+      await exactText(page, '#iris-heading', 'Secteur 381850401');
+      await exactText(page, '#atlas-source', 'Source · Demandes de valeurs foncières');
+      await exactText(page, '#iris-count', '10');
+      assert.equal(
+        (await page.locator('#iris-median').textContent()).replace(/\s/g, ''),
+        '3100€/m²',
+      );
+      assert.equal(await page.locator('#atlas-distribution li').count(), 5);
+      assert.equal(await page.locator('#atlas-months li').count(), 12);
+      await exactText(page, '#atlas-known', 'classements non fournis');
+      await page.locator('#atlas-from').fill('2026-02-01');
+      await page.locator('#atlas-from').dispatchEvent('change');
+      await exactText(page, '#atlas-source', 'Source · Demandes de valeurs foncières');
+      await exactText(page, '#iris-count', '0');
+      await exactText(page, '#iris-median', '—');
+
+      await page.route('**/api/dvf/**', route => route.abort());
+      await page.reload();
+      await page
+        .getByText('Source · Ventes d’appartements du jeu Valometra.', { exact: false })
+        .waitFor();
+      await page.waitForFunction(
+        () => document.querySelector('#iris-count')?.textContent.replace(/\s/g, '') === '2450',
+      );
+      assert.deepEqual(errors, []);
+      await connected.close();
+      console.log(width + ' px : Worker D1, dates, secteur, données absentes et repli OK');
+    }
+  }
 } finally {
   await browser.close();
 }

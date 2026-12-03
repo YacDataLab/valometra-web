@@ -46,3 +46,13 @@ absent ne retire pas la vente des calculs de prix. La définition A à G
 et la non-exhaustivité restent accessibles dans Sources et méthode.
 Les seuils du lot 2 propres aux comparaisons par taille et aux écarts de
 prix sur Statistiques sont conservés.
+
+## Raccordement à Valometra Test
+
+Le panneau donne la priorité aux agrégats D1 lorsqu’ils sont disponibles pour
+la période choisie. Le seuil de 10 ventes de l’API D1 et ses règles d’éligibilité
+restent applicables. En cas d’échec, le panneau utilise le jeu Valometra pour
+les périodes qu’il couvre. Les aperçus et les analyses de la page Statistiques
+s’appuient sur ce jeu et sont signalés comme tels lorsque le panneau affiche D1.
+Les diagnostics énergétiques de D1 sont indisponibles. L’affichage des chiffres
+ne dépend pas du chargement de Leaflet ou du fond IGN.

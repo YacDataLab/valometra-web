@@ -73,15 +73,17 @@ jobs:
             printf '### Bandit\n\n```text\n' >> "$GITHUB_STEP_SUMMARY"
             python -m bandit --severity-level medium --ignore-nosec \
               scripts/build_dataviz.py scripts/export_dataviz_sql.py tests/dataviz_data.py \
+              scripts/build_cloudflare.py tests/cloudflare_build.py \
               2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || failed=1
             printf '```\n\n' >> "$GITHUB_STEP_SUMMARY"
             printf '### Pylint\n\n```text\n' >> "$GITHUB_STEP_SUMMARY"
             python -m pylint --persistent=no --fail-under=9.5 \
               scripts/build_dataviz.py scripts/export_dataviz_sql.py tests/dataviz_data.py \
+              scripts/build_cloudflare.py tests/cloudflare_build.py \
               | tee -a "$GITHUB_STEP_SUMMARY" || failed=1
             printf '```\n\n### Couverture\n\n```text\n' >> "$GITHUB_STEP_SUMMARY"
-            python -m pytest tests/dataviz_data.py \
-              --cov=build_dataviz --cov=export_dataviz_sql --cov-branch \
+            python -m pytest tests/dataviz_data.py tests/cloudflare_build.py \
+              --cov=build_dataviz --cov=export_dataviz_sql --cov=build_cloudflare --cov-branch \
               --cov-fail-under=80 --cov-report=term-missing \
               | tee -a "$GITHUB_STEP_SUMMARY" || failed=1
             printf '```\n\n' >> "$GITHUB_STEP_SUMMARY"
@@ -105,7 +107,10 @@ jobs:
       - uses: actions/setup-python@v5.6.0
         with:
           python-version: '3.12'
-      - run: python3 scripts/build_cloudflare.py --test
+      - name: Build test Worker and validate the D1 binding
+        run: python3 scripts/build_cloudflare.py --test
+        env:
+          VALOMETRA_DATAVIZ_DATABASE_ID: ${{ vars.VALOMETRA_DATAVIZ_DATABASE_ID }}
       - name: Deploy the protected test Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -117,7 +122,7 @@ jobs:
             exit 0
           fi
           npx --yes wrangler@4.166.0 deploy --config dist/cloudflare/wrangler.json
-          for path in / /js/inference-worker.js /models/model.py; do
+          for path in / /js/inference-worker.js /models/model.py /api/dvf/coverage /api/dvf/grenoble; do
             status=$(curl --silent --show-error --retry 4 --max-time 20 --output /dev/null --write-out '%{http_code}' "$test_url$path")
             if [[ "$status" != 401 ]]; then
               echo "::error::Expected authentication on $path, received HTTP $status."

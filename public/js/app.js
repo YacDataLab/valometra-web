@@ -15,7 +15,7 @@ const PAGES = {
   estimate: { title: 'Valometra — L’immobilier, en perspective' },
   market: {
     title: 'Le marché local — Valometra',
-    prepare: () => loadMarket(),
+    prepare: () => loadMarket().catch(() => undefined),
     show: showMarket,
   },
   statistiques: {

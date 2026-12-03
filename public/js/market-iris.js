@@ -96,7 +96,7 @@ function histogram(values, breaks) {
   return asDistribution(bins, values.length);
 }
 
-function asDistribution(bins, count) {
+export function asDistribution(bins, count) {
   // Attribue les points d'arrondi restants aux plus grands restes.
   const percentages = bins.map(value => Math.floor((value * 100) / count));
   const missing = 100 - percentages.reduce((total, value) => total + value, 0);
