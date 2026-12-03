@@ -48,6 +48,21 @@ CREATE TABLE bdnb_building (
 
 CREATE INDEX bdnb_building_commune ON bdnb_building (commune_code);
 
+-- One ADEME record per diagnosis. Coordinates are used only to assign an IRIS;
+-- a diagnosis cannot be linked reliably to a DVF mutation or a BDNB building.
+CREATE TABLE dpe_diagnosis (
+  id TEXT PRIMARY KEY,
+  commune_code TEXT NOT NULL REFERENCES commune(code),
+  iris TEXT,
+  diagnosis_date TEXT NOT NULL,
+  energy_class TEXT CHECK (energy_class IN ('A','B','C','D','E','F','G')),
+  ges_class TEXT CHECK (ges_class IN ('A','B','C','D','E','F','G')),
+  building_type TEXT,
+  replaced_dpe_id TEXT
+) STRICT;
+
+CREATE INDEX dpe_diagnosis_iris_date ON dpe_diagnosis (iris, diagnosis_date);
+
 CREATE TABLE source (
   dataset TEXT NOT NULL,
   name TEXT NOT NULL,

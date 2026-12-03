@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from build_dataviz import SCHEMA
+from build_dataviz import ROOT, SCHEMA
 
 # Parents precede their dependent tables.
 EXPORTS = (
@@ -31,6 +31,12 @@ EXPORTS = (
         "INSERT INTO bdnb_building VALUES",
     ),
     (
+        "SELECT quote(id), quote(commune_code), quote(iris), "
+        "quote(diagnosis_date), quote(energy_class), quote(ges_class), "
+        "quote(building_type), quote(replaced_dpe_id) FROM dpe_diagnosis",
+        "INSERT INTO dpe_diagnosis VALUES",
+    ),
+    (
         "SELECT quote(dataset), quote(name), quote(sha256), quote(rows_loaded) FROM source",
         "INSERT INTO source VALUES",
     ),
@@ -39,12 +45,21 @@ EXPORTS = (
         "INSERT INTO coverage VALUES",
     ),
 )
+DPE_EXPORT = EXPORTS[5]
+DPE_SOURCE_EXPORT = (
+    "SELECT quote(dataset), quote(name), quote(sha256), quote(rows_loaded) "
+    "FROM source WHERE dataset = 'ademe-dpe-existing-housing'",
+    "INSERT INTO source VALUES",
+)
 
 
-def export(db, stream):
+def export(db, stream, dpe_only=False):
     """Write the schema and data as D1-compatible SQL statements."""
-    stream.write(SCHEMA.read_text(encoding="utf-8"))
-    for select_sql, insert_prefix in EXPORTS:
+    schema = ROOT / "data-platform/dpe-migration.sql" if dpe_only else SCHEMA
+    stream.write(schema.read_text(encoding="utf-8"))
+    for select_sql, insert_prefix in (
+        (DPE_EXPORT, DPE_SOURCE_EXPORT) if dpe_only else EXPORTS
+    ):
         cursor = db.execute(select_sql)
         # SQLite quote() serializes each value before it is added to the export.
         while rows := cursor.fetchmany(100):
@@ -60,6 +75,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--dpe-only", action="store_true", help="Migrate an existing D1 database")
     args = parser.parse_args()
     if args.database.resolve() == args.output.resolve():
         parser.error("--output must differ from --database")
@@ -69,7 +85,7 @@ def main():
         db = sqlite3.connect(args.database.resolve().as_uri() + "?mode=ro", uri=True)
         try:
             with staged.open("w", encoding="utf-8") as stream:
-                export(db, stream)
+                export(db, stream, dpe_only=args.dpe_only)
         finally:
             db.close()
         staged.replace(args.output)
