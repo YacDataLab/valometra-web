@@ -425,7 +425,7 @@ async function refresh() {
         efficient: null,
         known: 0,
         efficientCount: 0,
-        belowCount: null,
+        belowCount: dvf.below === null ? null : Math.round((dvf.below * dvf.priceCount) / 100),
         dpe: [],
         area: distribution(dvf.areaBins),
         monthly: new Map(dvf.history.map(({ month, count }) => [month, count])),
