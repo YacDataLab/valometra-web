@@ -27,12 +27,29 @@ from build_dataviz import (  # noqa: E402
 )
 from export_dataviz_sql import main as export_sql  # noqa: E402
 from export_dataviz_sql import export  # noqa: E402
+from fetch_dpe import NoRedirect, read_page  # noqa: E402
 
 # pylint: enable=wrong-import-position
 
 
 class DatavizDataTest(unittest.TestCase):
     """Exercise the build and export with synthetic source files."""
+
+    def test_dpe_download_is_limited_to_ademe_https(self):
+        """Reject other hosts and redirects before consuming a page."""
+        valid = "https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines?size=1"
+        with patch("fetch_dpe.build_opener") as factory:
+            response = factory.return_value.open.return_value.__enter__.return_value
+            response.read.side_effect = io.BytesIO(b'{"total":0,"results":[]}').read
+            self.assertEqual(read_page(valid)["total"], 0)
+            factory.return_value.open.assert_called_once_with(valid, timeout=60)
+        for unsafe in (
+            "file:///etc/passwd",
+            "https://data.ademe.fr.evil.example/data-fair/api/v1/datasets/x/lines",
+        ):
+            with self.subTest(url=unsafe), self.assertRaises(ValueError):
+                read_page(unsafe)
+        self.assertIsNone(NoRedirect().redirect_request(None, None, 302, None, None, None))
 
     def test_invalid_csv(self):
         """Reject a CSV that omits a required column or has a truncated row."""
