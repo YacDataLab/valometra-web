@@ -1,25 +1,37 @@
 import { json } from './http.mjs';
 
-const DVF_MIN_SALES = 10;
 const DVF_CITY = '38185';
 const DVF_COVERAGE = `SELECT min(start_date) AS start, max(end_date) AS end,
   (SELECT count(*) FROM commune) AS communes FROM coverage`;
 
-// Vérifier toutes les lignes importées de la mutation, même hors de Grenoble.
+// Reclasser chaque mutation à la lecture de D1 : aucun recalcul par LLM.
+// Un prix ne peut être attribué à un appartement que si la mutation a une
+// seule ligne au total, même si les autres lignes sont hors de Grenoble.
 const DVF_SALES = `
-WITH sales AS MATERIALIZED (
-  SELECT m.date, m.amount_cents / (100.0 * r.built_area) AS price,
-         r.built_area AS area, r.longitude AS x, r.latitude AS y
+WITH candidates AS MATERIALIZED (
+  SELECT m.id, m.date, m.amount_cents, count(*) AS line_count,
+         sum(r.commune_code = ?1 AND r.property_type = 'Appartement') AS apartment_lines,
+         max(CASE WHEN r.commune_code = ?1 AND r.property_type = 'Appartement'
+                  THEN r.built_area END) AS area,
+         max(CASE WHEN r.commune_code = ?1 AND r.property_type = 'Appartement'
+                  THEN r.longitude END) AS x,
+         max(CASE WHEN r.commune_code = ?1 AND r.property_type = 'Appartement'
+                  THEN r.latitude END) AS y
   FROM mutation AS m INDEXED BY mutation_date
-  CROSS JOIN dvf_row AS r INDEXED BY dvf_row_commune_mutation ON m.id = r.mutation_id
-  WHERE r.commune_code = ?1 AND m.date BETWEEN ?2 AND ?3
-    AND m.nature = 'Vente' AND r.property_type = 'Appartement'
-    AND m.amount_cents > 0 AND r.built_area > 0
-    AND NOT EXISTS (
-      SELECT 1 FROM dvf_row AS other
-      WHERE other.mutation_id = r.mutation_id
-        AND (other.source_year, other.source_line) <> (r.source_year, r.source_line)
-    )
+  CROSS JOIN dvf_row AS r INDEXED BY dvf_row_mutation ON m.id = r.mutation_id
+  WHERE m.date BETWEEN ?2 AND ?3 AND m.nature = 'Vente'
+  GROUP BY m.id HAVING apartment_lines > 0
+),
+sales AS MATERIALIZED (
+  SELECT date,
+         CASE WHEN line_count = 1 AND apartment_lines = 1
+                        AND amount_cents > 0 AND area > 0
+              THEN amount_cents / (100.0 * area) END AS price,
+         CASE WHEN line_count = 1 AND apartment_lines = 1
+                        AND amount_cents > 0 AND area > 0 THEN area END AS area,
+         CASE WHEN apartment_lines = 1 THEN x END AS x,
+         CASE WHEN apartment_lines = 1 THEN y END AS y
+  FROM candidates
 ),
 edges AS MATERIALIZED (
   SELECT value ->> 0 AS polygon, value ->> 1 AS ax, value ->> 2 AS ay,
@@ -49,19 +61,22 @@ samples AS (
   UNION ALL SELECT sector, month, price, area FROM scoped WHERE sector = CAST(?9 AS INTEGER)
 ),
 ranked AS MATERIALIZED (
-  SELECT *, count(*) OVER part AS size,
-         row_number() OVER (part ORDER BY price) AS price_rank,
-         row_number() OVER (part ORDER BY area) AS area_rank
+  SELECT *, count(price) OVER part AS price_size,
+         count(area) OVER part AS area_size,
+         row_number() OVER (part ORDER BY price IS NULL, price) AS price_rank,
+         row_number() OVER (part ORDER BY area IS NULL, area) AS area_rank
   FROM samples WINDOW part AS (PARTITION BY sector, month)
 ),
 reference AS (
   SELECT avg(price) AS median FROM ranked
-  WHERE sector = 0 AND month = '' AND size >= ${DVF_MIN_SALES}
-    AND price_rank IN ((size + 1) / 2, (size + 2) / 2)
+  WHERE sector = 0 AND month = ''
+    AND price_rank IN ((price_size + 1) / 2, (price_size + 2) / 2)
 )
-SELECT sector, month, count(*) AS count,
-       avg(price) FILTER (WHERE price_rank IN ((size + 1) / 2, (size + 2) / 2)) AS median,
-       avg(area) FILTER (WHERE area_rank IN ((size + 1) / 2, (size + 2) / 2)) AS area,
+SELECT sector, month, count(*) AS count, count(price) AS price_count,
+       avg(price) FILTER (WHERE price_rank IN ((price_size + 1) / 2,
+                                               (price_size + 2) / 2)) AS median,
+       avg(area) FILTER (WHERE area_rank IN ((area_size + 1) / 2,
+                                             (area_size + 2) / 2)) AS area,
        sum(price < 2500) AS p0, sum(price >= 2500 AND price < 3500) AS p1,
        sum(price >= 3500 AND price < 4500) AS p2, sum(price >= 4500 AND price < 5500) AS p3,
        sum(price >= 5500) AS p4,
@@ -103,17 +118,18 @@ function dvfGeometry(geometry) {
   return [JSON.stringify(edges), west, east, south, north];
 }
 
-const dvfReliable = row => row?.count >= DVF_MIN_SALES;
+const dvfHasPrices = row => row?.price_count > 0;
 
 function dvfSummary(row) {
-  const reliable = dvfReliable(row);
+  const hasPrices = dvfHasPrices(row);
   return {
     count: row?.count ?? 0,
-    median: reliable ? row.median : null,
-    area: reliable ? row.area : null,
-    below: reliable && row.below !== null ? (100 * row.below) / row.count : null,
-    priceBins: reliable ? [row.p0, row.p1, row.p2, row.p3, row.p4] : [],
-    areaBins: reliable ? [row.a0, row.a1, row.a2, row.a3, row.a4] : [],
+    priceCount: row?.price_count ?? 0,
+    median: hasPrices ? row.median : null,
+    area: hasPrices ? row.area : null,
+    below: hasPrices && row.below !== null ? (100 * row.below) / row.price_count : null,
+    priceBins: hasPrices ? [row.p0, row.p1, row.p2, row.p3, row.p4] : [],
+    areaBins: hasPrices ? [row.a0, row.a1, row.a2, row.a3, row.a4] : [],
   };
 }
 
@@ -170,20 +186,18 @@ export async function dvfApi(request, env, loadContours) {
       results.filter(row => row.sector === scope && row.month).map(row => [row.month, row]),
     );
     const history = [];
-    if (dvfReliable(current)) {
-      for (
-        const date = new Date(from.slice(0, 7) + '-01T00:00:00Z');
-        date.toISOString().slice(0, 7) <= to.slice(0, 7);
-        date.setUTCMonth(date.getUTCMonth() + 1)
-      ) {
-        const month = date.toISOString().slice(0, 7);
-        const row = months.get(month);
-        history.push({
-          month,
-          count: row?.count ?? 0,
-          median: dvfReliable(row) ? row.median : null,
-        });
-      }
+    for (
+      const date = new Date(from.slice(0, 7) + '-01T00:00:00Z');
+      date.toISOString().slice(0, 7) <= to.slice(0, 7);
+      date.setUTCMonth(date.getUTCMonth() + 1)
+    ) {
+      const month = date.toISOString().slice(0, 7);
+      const row = months.get(month);
+      history.push({
+        month,
+        count: row?.count ?? 0,
+        median: dvfHasPrices(row) ? row.median : null,
+      });
     }
     const period = { from, to, sector, source: 'dvf' };
     if (path === historyPath) return json({ ...period, history });

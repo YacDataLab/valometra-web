@@ -152,6 +152,18 @@ Le panneau Marché utilise l’API du Worker de test pour lire les agrégats de
 ce fichier si l’API est indisponible. `data-platform/queries.sql` contient
 des requêtes de référence, et `worker/dvf.mjs` définit les calculs de l’API.
 
+À chaque requête, le Worker reclasse les mutations à partir de **toutes** leurs
+lignes D1, même hors de Grenoble : une vente comportant un appartement à
+Grenoble compte une fois dans le volume. Elle n'entre dans le prix au m² que
+si la mutation comporte exactement une ligne, avec montant et surface valides.
+Le dashboard distingue `count` (transactions recensées) de `priceCount`
+(prix exploitables) et affiche les agrégats de prix dès le premier prix exploitable. Les volumes
+mensuels comptent les transactions, y compris celles sans prix exploitable.
+Une ligne ajoutée à D1 modifie le classement dès la prochaine requête API,
+sans intervention d'un LLM. Les nouveaux fichiers source doivent auparavant
+être importés dans D1 ; un fichier simplement modifié sur le disque n'est pas
+lu par le Worker Cloudflare.
+
 Dans GitHub, renseigner la variable **`VALOMETRA_DATAVIZ_DATABASE_ID`**
 avec l’UUID de la base D1 existante, depuis **Settings → Secrets and variables
 → Actions → Variables**. Le job de test passe cette valeur à
