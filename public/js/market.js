@@ -2,18 +2,22 @@
 import { $ } from './dom.js';
 import * as F from './format.js';
 import { config } from './config.js';
-import { state } from './store.js';
+import { loadMarketSectors, state } from './store.js';
+import { IRIS_TOWN, irisPeriod, MIN_IRIS_SALES } from './market-iris.js';
+import { MIN_PRICE_SPREAD_SALES, priceDetails } from './market-price-details.js';
 import { combobox, segmented, syncChoice } from './ui.js';
 
 const { esc, money, num, median, measure, binEdge, frDate } = F;
 
 let filtered = [],
   page = 0;
+let sector, sectorRows, coverage;
 
 function getBase(ignoreTown = false) {
   const town = ignoreTown ? '' : $('market-town').value,
     dpe = $('market-dpe').value;
-  return state.market.filter(
+  const rows = sector && !ignoreTown ? sectorRows : state.market;
+  return rows.filter(
     r =>
       (!town || r.code === town) &&
       (!$('min-area').value || r.surface >= +$('min-area').value) &&
@@ -64,11 +68,15 @@ function renderMarket() {
   if (!state.metadata) return;
   syncMarketUrl();
   filtered = getBase();
+  const local = Boolean(sector && sector !== 'grenoble');
+  const reliable = filtered.length && (!local || filtered.length >= MIN_IRIS_SALES);
+  $('market-hist-panel').hidden = local && !reliable;
+  renderPriceDetails();
   const prices = filtered.map(r => r.price),
     m2 = filtered.map(r => r.price / r.surface);
   $('market-stats').innerHTML =
-    `<div class="stat"><b>${num(filtered.length)}</b><span>ventes sélectionnées</span></div><div class="stat"><b>${filtered.length ? money(median(m2)) : '—'}</b><span>prix médian / m²</span></div><div class="stat"><b>${filtered.length ? money(median(prices)) : '—'}</b><span>prix médian</span></div>`;
-  drawHistogram();
+    `<div class="stat"><b>${num(filtered.length)}</b><span>ventes prises en compte</span></div><div class="stat"><b>${reliable ? money(median(m2)) : '—'}</b><span>prix médian / m²</span></div><div class="stat"><b>${reliable ? money(median(prices)) : '—'}</b><span>prix médian</span></div>`;
+  if (!$('market-hist-panel').hidden) drawHistogram();
   drawTrend();
   renderRanking();
   page = 0;
@@ -125,13 +133,14 @@ function renderRanking() {
   $('town-ranking').innerHTML = F.communeRanking(getBase(true))
     .map(
       t =>
-        `<tr${t.code === selected ? ' class="selected"' : ''}><td><button type="button" class="link" data-code="${esc(t.code)}">${esc(t.town)}</button></td><td>${num(t.count)}${t.reliable ? '' : '<small>échantillon faible</small>'}</td><td>${money(t.median)}</td></tr>`,
+        `<tr${t.code === selected ? ' class="selected"' : ''}><td><button type="button" class="link" data-code="${esc(t.code)}">${esc(t.town)}</button></td><td>${num(t.count)}${t.reliable ? '' : '<small>peu de ventes</small>'}</td><td>${money(t.median)}</td></tr>`,
     )
     .join('');
 }
 $('town-ranking').addEventListener('click', event => {
   const button = event.target.closest('button[data-code]');
   if (!button) return;
+  clearSector();
   $('market-town').value = button.dataset.code;
   syncChoice($('market-town'));
   renderMarket();
@@ -187,7 +196,10 @@ for (const id of [
   'to-date',
   'market-dpe',
 ])
-  $(id).addEventListener('change', renderMarket);
+  $(id).addEventListener('change', () => {
+    if (id === 'market-town') clearSector();
+    renderMarket();
+  });
 $('hist-measure').addEventListener('change', drawHistogram);
 $('prev-sales').onclick = () => {
   page--;
@@ -198,6 +210,7 @@ $('next-sales').onclick = () => {
   renderTable();
 };
 $('reset-market').onclick = () => {
+  clearSector();
   for (const id of ['market-town', 'min-area', 'max-area', 'min-price', 'max-price', 'market-dpe'])
     $(id).value = '';
   syncChoice($('market-town'));
@@ -241,4 +254,90 @@ export function initMarket(towns) {
   applyMarketLink();
 }
 
-export { renderMarket };
+function clearSector() {
+  sector = undefined;
+  sectorRows = undefined;
+  $('market-sector').hidden = true;
+  const url = new URL(location.href);
+  url.searchParams.delete('secteur');
+  history.replaceState(history.state, '', url);
+}
+
+$('market-sector-clear').onclick = () => {
+  clearSector();
+  renderMarket();
+  $('market-town').parentElement.querySelector('[role="combobox"]')?.focus();
+};
+
+export async function showStatistics() {
+  if (!state.metadata) return;
+  const currentUrl = location.href;
+  const code = new URL(currentUrl).searchParams.get('secteur');
+  sector = undefined;
+  sectorRows = undefined;
+  $('market-sector').hidden = true;
+  applyMarketLink();
+  if (code === 'grenoble' || /^38185\d{4}$/.test(code ?? '')) {
+    const { index, contours } = await loadMarketSectors();
+    if (location.href !== currentUrl) return;
+    if (
+      code === 'grenoble' ||
+      contours.features.some(feature => feature.properties.CODE_IRIS === code)
+    ) {
+      sector = code;
+      const cityRows = [...index.values()].flat();
+      coverage = irisPeriod(cityRows);
+      sectorRows = code === 'grenoble' ? cityRows : (index.get(code) ?? []);
+      $('market-town').value = IRIS_TOWN;
+      syncChoice($('market-town'));
+      $('market-sector').hidden = false;
+      $('market-sector-name').textContent =
+        code === 'grenoble' ? 'Grenoble entière' : 'Secteur ' + code;
+    }
+  }
+  renderMarket();
+}
+
+function renderPriceDetails() {
+  const panel = $('market-price-details');
+  panel.hidden = !sector;
+  if (!sector) return;
+  const [first, last] = coverage;
+  const start = $('from-date').value || first;
+  const end = $('to-date').value || last;
+  const complete = start <= first && end >= last;
+  const { count, sizes, spread } = priceDetails(filtered, complete);
+  $('market-size-prices').replaceChildren(
+    ...sizes.map(({ from, to, count, price }) => {
+      const row = document.createElement('tr');
+      row.insertCell().textContent =
+        from === undefined
+          ? 'Moins de ' + to + ' m²'
+          : to === undefined
+            ? from + ' m² et plus'
+            : from + ' à moins de ' + to + ' m²';
+      row.insertCell().textContent = num(count);
+      row.insertCell().textContent = price === null ? 'Trop peu de ventes' : money(price) + '/m²';
+      return row;
+    }),
+  );
+  $('market-price-spread').textContent = spread
+    ? 'La moitié centrale des prix observés se situe entre ' +
+      money(spread[0]) +
+      '/m² et ' +
+      money(spread[2]) +
+      '/m². Le prix médian est de ' +
+      money(spread[1]) +
+      '/m².'
+    : !complete
+      ? 'Choisissez la période complète pour afficher les écarts de prix.'
+      : 'Il faut au moins ' + MIN_PRICE_SPREAD_SALES + ' ventes pour afficher les écarts de prix.';
+  const coveredStart = start > first ? start : first;
+  const coveredEnd = end < last ? end : last;
+  $('market-data-summary').textContent =
+    num(count) +
+    ' ventes prises en compte. ' +
+    (coveredStart <= coveredEnd
+      ? 'Du ' + frDate(coveredStart) + ' au ' + frDate(coveredEnd) + '.'
+      : 'La période choisie ne couvre aucune donnée publiée.');
+}

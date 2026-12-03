@@ -1,6 +1,6 @@
 import { $ } from './dom.js';
-import { frDate, money, num } from './format.js';
-import { focusIris, highlightIris, initMap } from './map.js';
+import { frDate, marketQuery, money, num, parseMarket } from './format.js';
+import { focusIris, highlightIris, initMap, loadLeaflet } from './map.js';
 import {
   asDistribution,
   compareMedian,
@@ -10,17 +10,21 @@ import {
   AREA_BREAKS,
   DPE_CLASSES,
   MIN_IRIS_SALES,
+  MIN_MARKET_AGGREGATE,
+  salesCoverage,
   sectorMetrics,
   summarizeSales,
 } from './market-iris.js';
-import { loadDvfMarket, loadMarket, readJson, state } from './store.js';
+import { loadDvfMarket, loadMarket, loadMarketSectors, readJson } from './store.js';
 
 const from = $('atlas-from');
 const to = $('atlas-to');
 const toggle = $('atlas-toggle');
-let loading, index, sales, selectedIris, pending, coverage, localPeriod;
-let initialized = false;
+let index = new Map(),
+  sales = [];
+let selectedIris, pending, coverage, localPeriod, loading, liveDisplayed;
 const recentDvf = new Map();
+let initialized = false;
 
 function setExpanded(expanded) {
   toggle.setAttribute('aria-expanded', String(expanded));
@@ -34,7 +38,7 @@ function selectIris(code) {
   selectedIris = code;
   highlightIris(code);
   setExpanded(true);
-  refresh();
+  void refresh();
 }
 
 const tabs = [...document.querySelectorAll('.atlas-tabs [role="tab"]')];
@@ -72,13 +76,18 @@ function distributionLabel(breaks, unit, position) {
   return num(low) + ' à moins de ' + num(high) + ' ' + unit;
 }
 
-function renderRing(id, value, sample) {
+function renderRing(id, value, sample, countLabel) {
   const ring = $(id);
   ring.querySelector('.atlas-ring-value').setAttribute('stroke-dasharray', (value ?? 0) + ' 100');
   const label = ring.querySelector('dd span');
-  label.textContent = value === null ? '—' : num(value) + ' %';
-  label.setAttribute('aria-label', value === null ? 'Non disponible' : label.textContent);
-  ring.title = value === null ? 'Non disponible · ' + sample : sample;
+  label.textContent = countLabel ?? (value === null ? '—' : num(value) + ' %');
+  label.setAttribute(
+    'aria-label',
+    value === null && countLabel === undefined
+      ? 'Non disponible'
+      : sample + ' · ' + label.textContent,
+  );
+  ring.title = sample;
 }
 
 function renderBars(id, bins, labelFor, maximum) {
@@ -110,56 +119,157 @@ const monthFormat = new Intl.DateTimeFormat('fr-FR', {
   timeZone: 'UTC',
 });
 
-function render(result, metrics, referenceMedian, live = false) {
+function previewContent(code) {
+  const available = localPeriod && from.value >= localPeriod[0] && to.value <= localPeriod[1];
+  const { count, median } = summarizeSales(
+    index.get(code) ?? [],
+    from.value,
+    to.value,
+    PRICE_BREAKS,
+    MIN_MARKET_AGGREGATE,
+  );
+  const content = document.createElement('span');
+  const title = document.createElement('strong');
+  title.textContent = 'Secteur ' + code;
+  const price = document.createElement('span');
+  price.textContent = !available
+    ? 'Prix indisponible dans le jeu Valometra pour cette période.'
+    : median === null
+      ? count
+        ? 'Prix au m² masqué pour une vente isolée'
+        : 'Aucune vente disponible'
+      : money(median) + '/m²';
+  const sales = document.createElement('span');
+  sales.textContent = available
+    ? num(count) +
+      (count === 1 ? ' vente prise en compte' : ' ventes prises en compte') +
+      (liveDisplayed ? ' · jeu Valometra' : '')
+    : '';
+  content.append(title, price, sales);
+  return content;
+}
+
+function render(result, metrics, reference, live = false) {
+  liveDisplayed = live;
+  const details = new URL(location.href);
+  details.search = '';
+  for (const [key, value] of marketQuery({
+    ...parseMarket(location.search),
+    commune: '38185',
+    du: from.value,
+    au: to.value,
+    couleur: '',
+  }))
+    details.searchParams.set(key, value);
+  details.searchParams.set('secteur', selectedIris ?? 'grenoble');
+  details.hash = 'statistiques';
+  $('atlas-details').href = details.href;
   $('iris-heading').textContent = selectedIris
     ? 'Secteur ' + selectedIris
     : 'Vue générale de Grenoble';
-  $('atlas-source').textContent = live
-    ? 'Source · Demandes de valeurs foncières'
-    : 'Source · Ventes d’appartements du jeu Valometra';
-  $('atlas-method').textContent = live
-    ? 'Ventes retenues avec une seule ligne, un prix et une surface renseignés. Les ventes sans localisation précise contribuent uniquement aux chiffres de Grenoble.'
-    : 'Jeu Valometra non exhaustif. Les lignes publiées ne permettent pas de vérifier le dédoublonnage par vente.';
   $('iris-close').hidden = !selectedIris;
   $('atlas-instruction').hidden = Boolean(selectedIris);
   const median = result.median === null ? '—' : money(result.median) + '/m²';
   $('iris-median').textContent = median;
   $('iris-count').textContent = result.count === null ? '—' : num(result.count);
+  $('atlas-count-label').textContent =
+    result.count === 1 ? 'vente prise en compte' : 'ventes prises en compte';
   const periodLabel = 'Du ' + frDate(from.value) + ' au ' + frDate(to.value);
   $('atlas-announcement').textContent =
     $('iris-heading').textContent +
     '. ' +
     periodLabel +
     '. ' +
-    (result.count === null ? 'Nombre indisponible' : num(result.count)) +
-    ' ventes. ' +
+    (result.count === null
+      ? 'Nombre de ventes indisponible. '
+      : num(result.count) + ' ventes prises en compte. ') +
     (result.median === null ? 'Prix médian indisponible.' : 'Prix médian : ' + median);
   const insufficient = $('iris-result-status');
   insufficient.hidden = result.median !== null;
-  insufficient.textContent = result.count
-    ? 'Échantillon insuffisant pour le prix médian.'
-    : result.count === null
+  insufficient.textContent =
+    result.count === null
       ? 'Données indisponibles pour cette période.'
-      : 'Aucune vente disponible.';
+      : !result.count
+        ? 'Aucune vente disponible.'
+        : live
+          ? 'Les prix D1 sont affichés à partir de 10 ventes.'
+          : 'Prix et surface masqués pour une vente isolée.';
   $('atlas-period').textContent = periodLabel;
-  $('atlas-area').textContent = result.count < MIN_IRIS_SALES ? '—' : num(result.area) + ' m²';
-  $('atlas-dpe-status').hidden = metrics.efficient !== null;
-  $('atlas-known').textContent = live ? 'DPE non renseignés' : num(metrics.known) + ' DPE connus';
+  $('atlas-area').textContent =
+    result.area === null || (!live && result.count < MIN_MARKET_AGGREGATE)
+      ? '—'
+      : num(result.area) + ' m²';
+  $('atlas-dpe-status').hidden = !live && metrics.known > 0;
   $('atlas-dpe-status').textContent = live
     ? 'Les diagnostics énergétiques ne figurent pas dans cette source.'
-    : 'DPE A à C indisponible sous 10 diagnostics valides.';
+    : 'Aucun classement énergétique disponible.';
+  $('atlas-source').textContent = live
+    ? 'Source · Demandes de valeurs foncières'
+    : 'Source · Ventes d’appartements du jeu Valometra. Les données ne couvrent pas toutes les ventes.';
+  $('atlas-method').textContent = live
+    ? 'D1 · Ventes d’appartements retenues après exclusion des transactions multilignes. Les prix D1 sont affichés à partir de 10 ventes. Le lien Statistiques utilise le jeu Valometra.'
+    : 'Jeu Valometra non exhaustif. Les lignes publiées ne permettent pas de vérifier le dédoublonnage par vente.';
+  $('atlas-details').textContent = live
+    ? 'Voir les prix en détail · jeu Valometra'
+    : 'Voir les prix en détail';
+  $('atlas-known').textContent = live
+    ? 'classements non fournis'
+    : result.count === null
+      ? 'classements indisponibles'
+      : num(metrics.known) + ' sur ' + num(result.count) + ' classées';
+  $('atlas-quality-level').textContent =
+    result.count === null ? 'Données indisponibles' : salesCoverage(result.count);
+  $('atlas-quality-prices').textContent =
+    result.count === null
+      ? periodLabel + ' · données indisponibles.'
+      : 'Prix · ' +
+        num(result.count) +
+        (result.count === 1 ? ' vente. ' : ' ventes. ') +
+        periodLabel +
+        '.';
+  $('atlas-quality-energy').textContent =
+    live || result.count === null
+      ? 'Énergie · classements indisponibles.'
+      : 'Énergie · ' +
+        num(metrics.known) +
+        ' sur ' +
+        num(result.count) +
+        ' classements connus · ' +
+        num(result.count - metrics.known) +
+        ' manquants ou invalides. ' +
+        salesCoverage(metrics.known) +
+        '.';
+  const lowSales = result.count < MIN_IRIS_SALES;
   renderRing(
     'atlas-below',
-    metrics.below,
-    'Part strictement sous la médiane de Grenoble sur la même période',
+    lowSales ? null : metrics.below,
+    'Ventes strictement sous la médiane de Grenoble sur la même période',
+    lowSales && metrics.belowCount !== null && result.count >= MIN_MARKET_AGGREGATE
+      ? num(metrics.belowCount) + ' sur ' + num(result.count)
+      : undefined,
   );
   renderRing(
     'atlas-efficient',
     metrics.efficient,
-    live ? 'DPE non renseignés' : num(metrics.known) + ' DPE connus · 10 requis',
+    live
+      ? 'Classements énergétiques non fournis par cette source'
+      : num(metrics.efficientCount) +
+          ' ventes classées A, B ou C parmi ' +
+          num(metrics.known) +
+          ' classements connus',
+    result.count >= MIN_MARKET_AGGREGATE && metrics.known > 0 && metrics.known < MIN_IRIS_SALES
+      ? num(metrics.efficientCount) + ' sur ' + num(metrics.known)
+      : undefined,
   );
-  const difference = selectedIris ? compareMedian(result.median, referenceMedian) : null;
+  const chartBins = bins => (lowSales ? bins.map(({ count }) => ({ count })) : bins);
+  const difference = selectedIris ? compareMedian(result.median, reference.median) : null;
   $('atlas-comparison-card').hidden = !selectedIris;
+  $('atlas-comparison-count').textContent =
+    num(result.count) +
+    ' ventes dans ce secteur · ' +
+    (reference.count === null
+      ? 'référence Grenoble, secteur compris.'
+      : num(reference.count) + ' à Grenoble, secteur compris.');
   $('atlas-comparison').textContent =
     difference === null
       ? '—'
@@ -170,28 +280,72 @@ function render(result, metrics, referenceMedian, live = false) {
         }).format(difference / 100);
   renderBars(
     'atlas-distribution',
-    result.distribution,
+    chartBins(result.distribution),
     i => distributionLabel(PRICE_BREAKS, '€', i),
     result.count,
   );
   renderBars(
     'atlas-areas',
-    metrics.area,
+    chartBins(metrics.area),
     i => distributionLabel(AREA_BREAKS, 'm²', i),
     result.count,
   );
   renderBars(
     'atlas-dpe',
-    metrics.dpe,
-    i => DPE_CLASSES[i] ?? 'DPE manquant ou invalide',
+    chartBins(metrics.dpe),
+    i => DPE_CLASSES[i] ?? 'Classement manquant ou invalide',
     result.count,
   );
-  const months = [...metrics.monthly];
-  renderBars(
-    'atlas-months',
-    months.map(([, count]) => ({ count })),
-    i => monthFormat.format(new Date(months[i][0] + '-01T00:00:00Z')),
-    Math.max(1, ...metrics.monthly.values()),
+  renderMonths(metrics.monthly);
+}
+
+function renderMonths(monthly) {
+  const peak = Math.max(1, ...monthly.values());
+  $('atlas-month-chart').hidden = !monthly.size;
+  $('atlas-months-empty').hidden = Boolean(monthly.size);
+  $('atlas-month-scale').replaceChildren(
+    ...[peak, 0].map(value => {
+      const label = document.createElement('span');
+      label.textContent = num(value);
+      return label;
+    }),
+  );
+  $('atlas-months').replaceChildren(
+    ...[...monthly].map(([month, count]) => {
+      const date = new Date(month + '-01T00:00:00Z');
+      const label = monthFormat.format(date) + ' · ' + num(count) + ' vente(s)';
+      const row = document.createElement('li');
+      const bar = document.createElement('button');
+      bar.type = 'button';
+      bar.title = label;
+      bar.setAttribute('aria-label', label);
+      bar.dataset.count = num(count);
+      bar.setAttribute('aria-pressed', 'false');
+      bar.onclick = () => {
+        const previous = $('atlas-months').querySelector('[aria-pressed="true"]');
+        previous?.setAttribute('aria-pressed', 'false');
+        if (previous !== bar) bar.setAttribute('aria-pressed', 'true');
+      };
+      bar.style.setProperty('--month-height', (100 * count) / peak + '%');
+      const caption = document.createElement('span');
+      caption.textContent = [
+        'Juil',
+        'Aoû',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Déc',
+        'Jan',
+        'Fév',
+        'Mar',
+        'Avr',
+        'Mai',
+        'Juin',
+      ][(date.getUTCMonth() + 6) % 12];
+      caption.setAttribute('aria-hidden', 'true');
+      row.append(bar, caption);
+      return row;
+    }),
   );
 }
 
@@ -206,7 +360,7 @@ function updatePeriod(event) {
     const other = event?.target === to ? from : to;
     other.value = event.target.value;
   }
-  refresh();
+  void refresh();
 }
 
 async function refresh() {
@@ -216,14 +370,18 @@ async function refresh() {
   const period = [from.value, to.value];
   const hasFallback = localPeriod && period[0] >= localPeriod[0] && period[1] <= localPeriod[1];
   const local = hasFallback ? (selectedIris ? (index.get(selectedIris) ?? []) : sales) : [];
-  const reference = summarizeSales(hasFallback ? sales : [], ...period);
-  const localResult = summarizeSales(local, ...period);
-  const localMetrics = sectorMetrics(local, ...period, reference.median);
-  render(
-    hasFallback ? localResult : { ...localResult, count: null },
-    localMetrics,
-    reference.median,
+  const reference = summarizeSales(
+    hasFallback ? sales : [],
+    ...period,
+    PRICE_BREAKS,
+    MIN_MARKET_AGGREGATE,
   );
+  const localResult = summarizeSales(local, ...period, PRICE_BREAKS, MIN_MARKET_AGGREGATE);
+  const localMetrics = sectorMetrics(local, ...period, reference.median, MIN_MARKET_AGGREGATE);
+  render(hasFallback ? localResult : { ...localResult, count: null }, localMetrics, {
+    ...reference,
+    count: hasFallback ? reference.count : null,
+  });
   if (!coverage || period[0] < coverage.start || period[1] > coverage.end) return;
 
   try {
@@ -247,11 +405,13 @@ async function refresh() {
         below: dvf.below,
         efficient: null,
         known: 0,
+        efficientCount: 0,
+        belowCount: null,
         dpe: [],
         area: distribution(dvf.areaBins),
         monthly: new Map(dvf.history.map(({ month, count }) => [month, count])),
       },
-      dvf.referenceMedian,
+      { median: dvf.referenceMedian, count: null },
       true,
     );
   } catch {
@@ -274,41 +434,46 @@ export function showMarketError() {
 export async function showMarket() {
   $('atlas-status').textContent = 'Chargement des données…';
   try {
-    loading ??= readJson('data/iris-grenoble-carte.geojson');
-    const [contours, , scope] = await Promise.all([
-      loading,
-      loadMarket().catch(() => undefined),
+    const [data, scope] = await Promise.all([
+      loadMarketSectors().catch(() => null),
       coverage ??
         readJson('/api/dvf/coverage', { signal: AbortSignal.timeout(2000) }).catch(() => null),
     ]);
     if ($('market').hidden) return;
     coverage = scope?.start && scope?.end ? scope : null;
-    if (!sales && state.market.length) {
-      index = createIrisIndex(contours)(state.market);
-      const localSales = [...index.values()].flat();
-      if (localSales.length) {
-        sales = localSales;
-        localPeriod = irisPeriod(sales);
-      }
+    if (data) {
+      index = data.index;
+      sales = [...index.values()].flat();
+      localPeriod = irisPeriod(sales);
     }
+    const [start, end] = localPeriod ?? [coverage?.start, coverage?.end];
+    if (!start || !end) throw new Error('Données indisponibles.');
     if (!initialized) {
-      const [start, end] = localPeriod ?? [coverage?.start, coverage?.end];
-      if (!start || !end) throw new Error('Données indisponibles.');
       from.value = start;
       to.value = end;
       initialized = true;
     }
-    const [start, end] = localPeriod ?? [coverage.start, coverage.end];
     for (const field of [from, to]) {
       field.min = coverage && coverage.start < start ? coverage.start : start;
       field.max = coverage && coverage.end > end ? coverage.end : end;
     }
-    initMap(contours, selectIris);
+    updatePeriod();
     $('atlas-data').hidden = false;
     $('atlas-status').textContent = '';
-    updatePeriod();
+    loading ??= data
+      ? Promise.resolve(data.contours)
+      : readJson('data/iris-grenoble-carte.geojson');
+    void Promise.all([loading, loadLeaflet()])
+      .then(([contours]) => {
+        if (!$('market').hidden) initMap(contours, selectIris, previewContent);
+      })
+      .catch(() => {
+        loading = undefined;
+        const status = $('atlas-tiles-status');
+        status.textContent = 'Carte indisponible. Les chiffres de Grenoble restent consultables.';
+        status.hidden = false;
+      });
   } catch {
-    loading = undefined;
     showMarketError();
   }
 }

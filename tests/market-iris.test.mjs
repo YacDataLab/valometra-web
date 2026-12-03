@@ -1,3 +1,4 @@
+import { priceDetails } from '../public/js/market-price-details.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -6,6 +7,9 @@ import {
   compareMedian,
   createIrisSummary,
   irisPeriod,
+  MIN_MARKET_AGGREGATE,
+  PRICE_BREAKS,
+  salesCoverage,
   summarizeSales,
   sectorMetrics,
 } from '../public/js/market-iris.js';
@@ -140,4 +144,65 @@ test('les anneaux utilisent des dénominateurs distincts et les mois vides sont 
   const low = sectorMetrics(sales.slice(1), '2026-01-01', '2026-03-31', null);
   assert.equal(low.efficient, null);
   assert.equal(low.below, null);
+});
+
+test('les prix par taille respectent les bornes et les seuils', () => {
+  const sales = (surface, count) =>
+    Array.from({ length: count }, (_, i) => ({
+      surface,
+      price: surface * (1000 + 100 * i),
+    }));
+  const result = priceDetails(
+    [
+      ...sales(29.9, 1),
+      ...sales(30, 9),
+      ...sales(50, 10),
+      ...sales(70, 1),
+      ...sales(90, 1),
+      ...sales(0, 1),
+      { surface: 60, price: NaN },
+    ],
+    true,
+  );
+  assert.equal(result.count, 22);
+  assert.deepEqual(
+    result.sizes.map(band => band.count),
+    [1, 9, 10, 1, 1],
+  );
+  assert.deepEqual(
+    result.sizes.map(band => band.price),
+    [null, null, 1450, null, null],
+  );
+  assert.equal(priceDetails([], true).spread, null);
+});
+
+test('la moitié centrale des prix est calculée sur la période complète à partir de 20 ventes', () => {
+  const rows = Array.from({ length: 21 }, (_, i) => ({ surface: 50, price: 50 * (i + 1) }));
+  assert.equal(priceDetails(rows.slice(0, 19), true).spread, null);
+  assert.equal(priceDetails(rows, false).spread, null);
+  assert.deepEqual(priceDetails(rows.slice(0, 20), true).spread, [5.75, 10.5, 15.25]);
+  assert.deepEqual(priceDetails(rows, true).spread, [6, 11, 16]);
+});
+
+test('les petits groupes restent consultables sans isoler le prix d’une vente', () => {
+  const period = ['2025-07-01', '2026-06-30'];
+  const rows = [
+    { date: '2025-09-01', price: 60000, surface: 30, dpe: 'A' },
+    { date: '2025-10-01', price: 120000, surface: 40, dpe: 'G' },
+  ];
+  assert.equal(
+    summarizeSales(rows.slice(0, 1), ...period, PRICE_BREAKS, MIN_MARKET_AGGREGATE).median,
+    null,
+  );
+  assert.equal(summarizeSales(rows, ...period, PRICE_BREAKS, MIN_MARKET_AGGREGATE).median, 2500);
+  const energy = sectorMetrics(rows, ...period, 2500, MIN_MARKET_AGGREGATE);
+  assert.deepEqual([energy.known, energy.efficientCount, energy.efficient], [2, 1, null]);
+  assert.equal(energy.monthly.size, 12);
+  assert.deepEqual([0, 9, 10, 19, 20].map(salesCoverage), [
+    'Aucune donnée',
+    'Très peu de données',
+    'Données limitées',
+    'Données limitées',
+    'Données plus nombreuses',
+  ]);
 });

@@ -1,3 +1,5 @@
+import { createIrisIndex } from './market-iris.js';
+
 // État partagé entre les modules de l'application et accès aux données.
 // `lastInputs` et `lastPrediction` : entrées et résultat de la dernière estimation affichée.
 export const state = { metadata: null, market: [], lastInputs: null, lastPrediction: null };
@@ -27,6 +29,18 @@ export function loadMarket() {
       throw error;
     });
   return marketPromise;
+}
+
+let sectorsPromise;
+
+export function loadMarketSectors() {
+  sectorsPromise ??= Promise.all([loadMarket(), readJson('data/iris-grenoble-carte.geojson')])
+    .then(([, contours]) => ({ contours, index: createIrisIndex(contours)(state.market) }))
+    .catch(error => {
+      sectorsPromise = undefined;
+      throw error;
+    });
+  return sectorsPromise;
 }
 
 export function loadDvfMarket(from, to, sector, signal) {

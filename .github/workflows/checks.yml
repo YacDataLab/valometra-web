@@ -63,27 +63,35 @@ jobs:
             commits=${commits:-$head}
           fi
 
+          # La version proposée doit toujours inclure les tests Cloudflare.
+          test -f tests/cloudflare_build.py
           failed=0
           for commit in $commits; do
             git checkout --detach "$commit"
             test -f scripts/build_dataviz.py
             test -f scripts/export_dataviz_sql.py
             test -f tests/dataviz_data.py
+            lint_files=(scripts/build_dataviz.py scripts/export_dataviz_sql.py tests/dataviz_data.py scripts/build_cloudflare.py)
+            test_files=(tests/dataviz_data.py)
+            coverage_modules=(--cov=build_dataviz --cov=export_dataviz_sql)
+            # Les commits antérieurs à l’ajout de la suite Cloudflare gardent leurs propres tests.
+            if [[ -f tests/cloudflare_build.py ]]; then
+              lint_files+=(tests/cloudflare_build.py)
+              test_files+=(tests/cloudflare_build.py)
+              coverage_modules+=(--cov=build_cloudflare)
+            fi
             printf '## Qualité Python · `%s`\n\n' "$commit" >> "$GITHUB_STEP_SUMMARY"
             printf '### Bandit\n\n```text\n' >> "$GITHUB_STEP_SUMMARY"
             python -m bandit --severity-level medium --ignore-nosec \
-              scripts/build_dataviz.py scripts/export_dataviz_sql.py tests/dataviz_data.py \
-              scripts/build_cloudflare.py tests/cloudflare_build.py \
+              "${lint_files[@]}" \
               2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || failed=1
             printf '```\n\n' >> "$GITHUB_STEP_SUMMARY"
             printf '### Pylint\n\n```text\n' >> "$GITHUB_STEP_SUMMARY"
             python -m pylint --persistent=no --fail-under=9.5 \
-              scripts/build_dataviz.py scripts/export_dataviz_sql.py tests/dataviz_data.py \
-              scripts/build_cloudflare.py tests/cloudflare_build.py \
+              "${lint_files[@]}" \
               | tee -a "$GITHUB_STEP_SUMMARY" || failed=1
             printf '```\n\n### Couverture\n\n```text\n' >> "$GITHUB_STEP_SUMMARY"
-            python -m pytest tests/dataviz_data.py tests/cloudflare_build.py \
-              --cov=build_dataviz --cov=export_dataviz_sql --cov=build_cloudflare --cov-branch \
+            python -m pytest "${test_files[@]}" "${coverage_modules[@]}" --cov-branch \
               --cov-fail-under=80 --cov-report=term-missing \
               | tee -a "$GITHUB_STEP_SUMMARY" || failed=1
             printf '```\n\n' >> "$GITHUB_STEP_SUMMARY"

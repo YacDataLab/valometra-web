@@ -1666,9 +1666,10 @@ body:has(#market:not([hidden])) .site-footer {
   height: calc(100dvh - var(--header-h));
   min-height: 480px;
   isolation: isolate;
-  background: #d7dad8;
+  background: #101923;
 }
 #market-map {
+  background: #101923;
   position: absolute;
   inset: 0;
   z-index: 0;
@@ -1676,7 +1677,7 @@ body:has(#market:not([hidden])) .site-footer {
 }
 #market-map .leaflet-interactive:focus-visible {
   outline: none;
-  stroke: #1457a1;
+  stroke: #b6f3e5;
   stroke-width: 3px;
   stroke-opacity: 1;
 }
@@ -2126,4 +2127,137 @@ body:has(#market:not([hidden])) .site-footer {
   .atlas-ring-value {
     transition: none;
   }
+}
+
+.atlas-preview.leaflet-tooltip {
+  pointer-events: none;
+  padding: 8px 10px;
+  max-width: 190px;
+  white-space: normal;
+  background: #222629;
+  border-color: #586268;
+  color: #f3f4f6;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.atlas-preview :is(strong, span) {
+  display: block;
+}
+.atlas-preview strong {
+  margin-bottom: 3px;
+  color: #bceadd;
+}
+.atlas-preview.leaflet-tooltip-left::before {
+  border-left-color: #222629;
+}
+.atlas-preview.leaflet-tooltip-right::before {
+  border-right-color: #222629;
+}
+.atlas-details {
+  display: inline-block;
+  margin-top: 6px;
+  color: #bceadd;
+  font-size: 0.8125rem;
+}
+.atlas-details:hover {
+  color: #fff;
+}
+#market-sector {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.atlas-overview dt small {
+  display: block;
+  margin-top: 2px;
+  color: var(--market-text-muted);
+}
+.atlas-quality {
+  margin-block: 4px 2px;
+  font-size: 0.75rem;
+  color: var(--market-text-muted);
+}
+.atlas-quality summary {
+  display: flex;
+  gap: 5px;
+  cursor: pointer;
+  color: var(--market-text);
+  align-items: baseline;
+  flex-wrap: wrap;
+  min-height: 24px;
+  padding: 3px 22px 3px 0;
+  font-size: 0.75rem;
+}
+.atlas-quality summary strong {
+  font-size: 0.6875rem;
+  color: #bceadd;
+}
+.atlas-quality p + p {
+  margin-top: 4px;
+}
+.atlas-month-chart {
+  --month-plot: 224px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px;
+}
+.atlas-month-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: var(--month-plot);
+  color: var(--market-text-muted);
+  font-size: 0.6875rem;
+}
+#atlas-months {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+  list-style: none;
+  background: linear-gradient(to bottom, var(--market-track) 1px, transparent 1px) 0 0 / 100%
+    calc(var(--month-plot) / 2);
+}
+#atlas-months li {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+}
+#atlas-months button {
+  position: relative;
+  height: var(--month-plot);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+#atlas-months button::before {
+  content: '';
+  position: absolute;
+  inset: auto 18% 0;
+  height: var(--month-height);
+  min-height: 1px;
+  background: var(--market-teal);
+}
+#atlas-months button:is(:hover, :focus-visible, [aria-pressed='true'])::after {
+  content: attr(data-count);
+  position: absolute;
+  inset: auto 0 3px;
+  background: var(--market-panel-bg);
+  color: var(--market-text);
+  z-index: 1;
+}
+#atlas-months li span {
+  text-align: center;
+  font-size: 0.625rem;
+  color: var(--market-text-muted);
+  background: var(--market-panel-bg);
+}
+
+#market-map[data-ign-highlights] .leaflet-overlay-pane path {
+  fill-opacity: 0;
 }
