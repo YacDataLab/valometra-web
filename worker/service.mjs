@@ -7,7 +7,9 @@ import { serveAsset } from './assets.mjs';
 export async function handle(request, env, assets) {
   if (new URL(request.url).pathname.startsWith('/api/')) {
     try {
-      return await api(request, env);
+      return await api(request, env, () =>
+        JSON.parse(assets['/data/iris-grenoble-carte.geojson'].data),
+      );
     } catch {
       return json({ error: 'L’opération n’a pas abouti. Réessayez dans quelques instants.' }, 503);
     }

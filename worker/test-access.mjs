@@ -1,9 +1,10 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { dvfApi } from './dvf.mjs';
 
 const digest = value => createHash('sha256').update(value).digest();
 
 export default {
-  fetch(request, env) {
+  async fetch(request, env) {
     const headers = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' };
     const { TEST_PASSWORD_OWNER: owner, TEST_PASSWORD_YACINE: yacine } = env;
     if (!owner || !yacine || owner === yacine) {
@@ -15,11 +16,16 @@ export default {
       const ownerMatches = timingSafeEqual(supplied, digest(`guillaume:${owner}`));
       const yacineMatches = timingSafeEqual(supplied, digest(`yacine:${yacine}`));
       if (ownerMatches || yacineMatches) {
-        return env.ASSETS.fetch(request).then(asset => {
-          const response = new Response(asset.body, asset);
-          for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
-          return response;
-        });
+        const url = new URL(request.url);
+        const asset = url.pathname.startsWith('/api/dvf/')
+          ? await dvfApi(request, env, async () => {
+              const contourUrl = new URL('/data/iris-grenoble-carte.geojson', url);
+              return (await env.ASSETS.fetch(new Request(contourUrl))).json();
+            })
+          : await env.ASSETS.fetch(request);
+        const response = new Response(asset.body, asset);
+        for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
+        return response;
       }
     }
     headers['WWW-Authenticate'] = 'Basic realm="Valometra test"';

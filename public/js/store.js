@@ -2,8 +2,8 @@
 // `lastInputs` et `lastPrediction` : entrées et résultat de la dernière estimation affichée.
 export const state = { metadata: null, market: [], lastInputs: null, lastPrediction: null };
 
-export function readJson(path) {
-  return fetch(path).then(response => {
+export function readJson(path, options) {
+  return fetch(path, options).then(response => {
     if (!response.ok) throw new Error('Données indisponibles.');
     return response.json();
   });
@@ -27,4 +27,10 @@ export function loadMarket() {
       throw error;
     });
   return marketPromise;
+}
+
+export function loadDvfMarket(from, to, sector, signal) {
+  const query = new URLSearchParams({ from, to });
+  if (sector) query.set('sector', sector);
+  return readJson('/api/dvf/' + (sector ? 'sector' : 'grenoble') + '?' + query, { signal });
 }

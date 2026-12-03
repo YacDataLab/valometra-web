@@ -16,7 +16,7 @@ const PAGES = {
   estimate: { title: 'Valometra — L’immobilier, en perspective' },
   market: {
     title: 'Le marché local — Valometra',
-    prepare: () => Promise.all([loadMarket(), loadLeaflet()]),
+    prepare: () => loadLeaflet(),
     show: showMarket,
   },
   statistiques: {

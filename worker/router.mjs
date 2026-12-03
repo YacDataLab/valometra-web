@@ -1,5 +1,6 @@
 // API : table des routes et contrôles d'accès communs.
 // Ajouter une route : une ligne dans ROUTES, son gestionnaire dans le module du domaine concerné.
+import { dvfApi } from './dvf.mjs';
 import { identity, isAdmin } from './auth.mjs';
 import { json, isSameOriginJson, UUID } from './http.mjs';
 import { saveFeedback, feedbackSummary } from './feedback.mjs';
@@ -61,7 +62,9 @@ const errors = {
   notFound: 'Page introuvable.',
 };
 
-export async function api(request, env) {
+export async function api(request, env, loadContours) {
+  if (new URL(request.url).pathname.startsWith('/api/dvf/'))
+    return dvfApi(request, env, loadContours);
   const url = new URL(request.url),
     user = identity(request),
     found = findRoute(request.method, url.pathname);
