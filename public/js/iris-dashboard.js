@@ -23,7 +23,6 @@ const toggle = $('atlas-toggle');
 let index = new Map(),
   sales = [];
 let selectedIris, pending, coverage, localPeriod, loading, liveDisplayed;
-const recentDvf = new Map();
 let initialized = false;
 
 function setExpanded(expanded) {
@@ -120,6 +119,13 @@ const monthFormat = new Intl.DateTimeFormat('fr-FR', {
 });
 
 function previewContent(code) {
+  if (liveDisplayed) {
+    const content = document.createElement('span');
+    const title = document.createElement('strong');
+    title.textContent = 'Secteur ' + code;
+    content.append(title, 'Sélectionner pour afficher les chiffres DVF.');
+    return content;
+  }
   const available = localPeriod && from.value >= localPeriod[0] && to.value <= localPeriod[1];
   const { count, median } = summarizeSales(
     index.get(code) ?? [],
@@ -141,9 +147,7 @@ function previewContent(code) {
       : money(median) + '/m²';
   const sales = document.createElement('span');
   sales.textContent = available
-    ? num(count) +
-      (count === 1 ? ' vente prise en compte' : ' ventes prises en compte') +
-      (liveDisplayed ? ' · jeu Valometra' : '')
+    ? num(count) + (count === 1 ? ' vente prise en compte' : ' ventes prises en compte')
     : '';
   content.append(title, price, sales);
   return content;
@@ -172,8 +176,13 @@ function render(result, metrics, reference, live = false) {
   const median = result.median === null ? '—' : money(result.median) + '/m²';
   $('iris-median').textContent = median;
   $('iris-count').textContent = result.count === null ? '—' : num(result.count);
-  $('atlas-count-label').textContent =
-    result.count === 1 ? 'vente prise en compte' : 'ventes prises en compte';
+  $('atlas-count-label').textContent = live
+    ? result.count === 1
+      ? 'transaction avec appartement'
+      : 'transactions avec appartement'
+    : result.count === 1
+      ? 'vente prise en compte'
+      : 'ventes prises en compte';
   const periodLabel = 'Du ' + frDate(from.value) + ' au ' + frDate(to.value);
   $('atlas-announcement').textContent =
     $('iris-heading').textContent +
@@ -182,7 +191,8 @@ function render(result, metrics, reference, live = false) {
     '. ' +
     (result.count === null
       ? 'Nombre de ventes indisponible. '
-      : num(result.count) + ' ventes prises en compte. ') +
+      : num(result.count) +
+        (live ? ' transactions avec appartement. ' : ' ventes prises en compte. ')) +
     (result.median === null ? 'Prix médian indisponible.' : 'Prix médian : ' + median);
   const insufficient = $('iris-result-status');
   insufficient.hidden = result.median !== null;
@@ -192,7 +202,7 @@ function render(result, metrics, reference, live = false) {
       : !result.count
         ? 'Aucune vente disponible.'
         : live
-          ? 'Les prix D1 sont affichés à partir de 10 ventes.'
+          ? 'Les prix D1 sont affichés à partir de 10 ventes dont le prix est exploitable.'
           : 'Prix et surface masqués pour une vente isolée.';
   $('atlas-period').textContent = periodLabel;
   $('atlas-area').textContent =
@@ -201,32 +211,42 @@ function render(result, metrics, reference, live = false) {
       : num(result.area) + ' m²';
   $('atlas-dpe-status').hidden = !live && metrics.known > 0;
   $('atlas-dpe-status').textContent = live
-    ? 'Les diagnostics énergétiques ne figurent pas dans cette source.'
+    ? 'Les diagnostics énergétiques ne sont pas encore raccordés à ce panneau.'
     : 'Aucun classement énergétique disponible.';
   $('atlas-source').textContent = live
     ? 'Source · Demandes de valeurs foncières'
     : 'Source · Ventes d’appartements du jeu Valometra. Les données ne couvrent pas toutes les ventes.';
   $('atlas-method').textContent = live
-    ? 'D1 · Ventes d’appartements retenues après exclusion des transactions multilignes. Les prix D1 sont affichés à partir de 10 ventes. Le lien Statistiques utilise le jeu Valometra.'
+    ? 'D1 · Chaque transaction comportant un appartement est comptée une seule fois. Le prix au m² utilise uniquement les transactions composées d’une seule ligne, avec prix et surface valides. Une autre ligne, même hors de Grenoble, écarte le prix. Les prix sont affichés à partir de 10 ventes exploitables. Statistiques utilise le jeu Valometra.'
     : 'Jeu Valometra non exhaustif. Les lignes publiées ne permettent pas de vérifier le dédoublonnage par vente.';
   $('atlas-details').textContent = live
     ? 'Voir les prix en détail · jeu Valometra'
     : 'Voir les prix en détail';
   $('atlas-known').textContent = live
-    ? 'classements non fournis'
+    ? 'classements non affichés'
     : result.count === null
       ? 'classements indisponibles'
       : num(metrics.known) + ' sur ' + num(result.count) + ' classées';
   $('atlas-quality-level').textContent =
-    result.count === null ? 'Données indisponibles' : salesCoverage(result.count);
+    result.count === null
+      ? 'Données indisponibles'
+      : salesCoverage(live ? result.priceCount : result.count);
   $('atlas-quality-prices').textContent =
     result.count === null
       ? periodLabel + ' · données indisponibles.'
-      : 'Prix · ' +
-        num(result.count) +
-        (result.count === 1 ? ' vente. ' : ' ventes. ') +
-        periodLabel +
-        '.';
+      : live
+        ? 'Prix · ' +
+          num(result.priceCount) +
+          ' ventes exploitables sur ' +
+          num(result.count) +
+          ' transactions avec appartement. ' +
+          periodLabel +
+          '.'
+        : 'Prix · ' +
+          num(result.count) +
+          (result.count === 1 ? ' vente. ' : ' ventes. ') +
+          periodLabel +
+          '.';
   $('atlas-quality-energy').textContent =
     live || result.count === null
       ? 'Énergie · classements indisponibles.'
@@ -239,13 +259,14 @@ function render(result, metrics, reference, live = false) {
         ' manquants ou invalides. ' +
         salesCoverage(metrics.known) +
         '.';
-  const lowSales = result.count < MIN_IRIS_SALES;
+  const priceSample = live ? result.priceCount : result.count;
+  const lowSales = priceSample < MIN_IRIS_SALES;
   renderRing(
     'atlas-below',
     lowSales ? null : metrics.below,
     'Ventes strictement sous la médiane de Grenoble sur la même période',
-    lowSales && metrics.belowCount !== null && result.count >= MIN_MARKET_AGGREGATE
-      ? num(metrics.belowCount) + ' sur ' + num(result.count)
+    lowSales && metrics.belowCount !== null && priceSample >= MIN_MARKET_AGGREGATE
+      ? num(metrics.belowCount) + ' sur ' + num(priceSample)
       : undefined,
   );
   renderRing(
@@ -282,13 +303,13 @@ function render(result, metrics, reference, live = false) {
     'atlas-distribution',
     chartBins(result.distribution),
     i => distributionLabel(PRICE_BREAKS, '€', i),
-    result.count,
+    priceSample,
   );
   renderBars(
     'atlas-areas',
     chartBins(metrics.area),
     i => distributionLabel(AREA_BREAKS, 'm²', i),
-    result.count,
+    priceSample,
   );
   renderBars(
     'atlas-dpe',
@@ -386,19 +407,10 @@ async function refresh() {
 
   try {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]);
-    const key = [...period, selectedIris].join('/');
-    const cached = recentDvf.get(key);
-    const dvf =
-      cached?.expires > Date.now()
-        ? cached.value
-        : await loadDvfMarket(...period, selectedIris, signal);
+    const dvf = await loadDvfMarket(...period, selectedIris, signal);
     if (controller.signal.aborted || $('market').hidden) return;
     if (dvf.source !== 'dvf') return;
-    if (cached?.value !== dvf) {
-      if (recentDvf.size >= 24) recentDvf.delete(recentDvf.keys().next().value);
-      recentDvf.set(key, { value: dvf, expires: Date.now() + 60_000 });
-    }
-    const distribution = bins => (bins.length ? asDistribution(bins, dvf.count) : []);
+    const distribution = bins => (bins.length ? asDistribution(bins, dvf.priceCount) : []);
     render(
       { ...dvf, distribution: distribution(dvf.priceBins) },
       {
