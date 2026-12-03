@@ -1,6 +1,6 @@
 import { $ } from './dom.js';
 import { frDate, marketQuery, money, num, parseMarket } from './format.js';
-import { focusIris, highlightIris, initMap } from './map.js';
+import { focusIris, highlightIris, initMap, loadLeaflet } from './map.js';
 import {
   compareMedian,
   irisPeriod,
@@ -370,10 +370,18 @@ export async function showMarket() {
       to.value = end;
       initialized = true;
     }
-    initMap(data.contours, selectIris, previewContent);
+    updatePeriod();
     $('atlas-data').hidden = false;
     $('atlas-status').textContent = '';
-    updatePeriod();
+    void loadLeaflet()
+      .then(() => {
+        if (!$('market').hidden) initMap(data.contours, selectIris, previewContent);
+      })
+      .catch(() => {
+        const status = $('atlas-tiles-status');
+        status.textContent = 'Carte indisponible. Les chiffres de Grenoble restent consultables.';
+        status.hidden = false;
+      });
   } catch {
     showMarketError();
   }

@@ -2,7 +2,6 @@
 import { $ } from './dom.js';
 import * as F from './format.js';
 import { state, readJson, loadMarket } from './store.js';
-import { loadLeaflet } from './map.js';
 import { initMarket, showStatistics } from './market.js';
 import { showMarket, showMarketError } from './iris-dashboard.js';
 import { initEstimate } from './estimate.js';
@@ -16,7 +15,7 @@ const PAGES = {
   estimate: { title: 'Valometra — L’immobilier, en perspective' },
   market: {
     title: 'Le marché local — Valometra',
-    prepare: () => Promise.all([loadMarket(), loadLeaflet()]),
+    prepare: () => loadMarket(),
     show: showMarket,
   },
   statistiques: {

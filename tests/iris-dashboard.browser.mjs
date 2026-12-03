@@ -92,6 +92,7 @@ try {
     await instrument(page);
     await page.goto(origin + '/#market');
     await page.locator('#atlas-data').waitFor();
+    await page.locator(path).first().waitFor();
     assert.equal(await page.locator(path + '[fill-opacity="0"]').count(), 70);
     assert.equal(await page.locator(path + '[aria-pressed="true"]').count(), 0);
     assert.equal(
@@ -246,6 +247,7 @@ try {
   await page.goto(origin + '/#estimate');
   await page.goto(origin + '/#market');
   await page.locator('#atlas-data').waitFor();
+  await page.locator(path).first().waitFor();
   await page.locator('#atlas-tiles-status').waitFor();
   assert.equal(await page.locator(path).count(), 70);
   await context.close();
@@ -260,6 +262,7 @@ try {
   await touch.route(basemap, route => route.abort());
   await touch.goto(origin + '/#market');
   await touch.locator('#atlas-data').waitFor();
+  await touch.locator(path).first().waitFor();
   await touch.locator('#atlas-toggle').tap();
   const tap = await findSectorPoint(touch);
   assert.ok(tap);
@@ -278,6 +281,14 @@ try {
   );
   assert.match(await city.locator('#market-price-spread').textContent(), /moitié centrale/);
   await city.close();
+
+  const noMap = await browser.newPage({ serviceWorkers: 'block' });
+  await noMap.route('**/vendor/leaflet/leaflet.js', route => route.abort());
+  await noMap.goto(origin + '/#market');
+  await noMap.locator('#atlas-data').waitFor();
+  await noMap.locator('#atlas-tiles-status').waitFor();
+  assert.equal((await noMap.locator('#iris-count').textContent()).replace(/\s/g, ''), '2450');
+  await noMap.close();
 
   const navigation = await browser.newContext({ serviceWorkers: 'block' });
   const nav = await navigation.newPage();
