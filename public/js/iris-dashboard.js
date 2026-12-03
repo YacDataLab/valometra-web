@@ -270,9 +270,9 @@ function render(result, metrics, reference, live = false) {
   const lowSales = priceSample < MIN_IRIS_SALES;
   renderRing(
     'atlas-below',
-    lowSales ? null : metrics.below,
+    !live && lowSales ? null : metrics.below,
     'Ventes strictement sous la médiane de Grenoble sur la même période',
-    lowSales && metrics.belowCount !== null && priceSample >= MIN_MARKET_AGGREGATE
+    !live && lowSales && metrics.belowCount !== null && priceSample >= MIN_MARKET_AGGREGATE
       ? num(metrics.belowCount) + ' sur ' + num(priceSample)
       : undefined,
   );
@@ -308,7 +308,7 @@ function render(result, metrics, reference, live = false) {
         }).format(difference / 100);
   renderBars(
     'atlas-distribution',
-    chartBins(result.distribution),
+    live ? result.distribution : chartBins(result.distribution),
     i => distributionLabel(PRICE_BREAKS, '€', i),
     priceSample,
   );
@@ -425,7 +425,7 @@ async function refresh() {
         efficient: null,
         known: 0,
         efficientCount: 0,
-        belowCount: dvf.below === null ? null : Math.round((dvf.below * dvf.priceCount) / 100),
+        belowCount: null,
         dpe: [],
         area: distribution(dvf.areaBins),
         monthly: new Map(dvf.history.map(({ month, count }) => [month, count])),

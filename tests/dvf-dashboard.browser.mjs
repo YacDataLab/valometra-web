@@ -42,9 +42,13 @@ try {
     assert.equal((await page.locator('#iris-count').textContent()).trim(), '59');
     assert.match(await page.locator('#iris-median').textContent(), /3\s*100/);
     assert.match(await page.locator('#atlas-price-sample').textContent(), /sur 7 ventes/);
-    assert.equal(await page.locator('#atlas-below dd span').textContent(), '1 sur 7');
+    assert.equal(await page.locator('#atlas-below dd span').textContent(), '14 %');
     assert.equal(await page.locator('#atlas-efficient dd span').textContent(), '—');
     assert.equal(await page.locator('#atlas-distribution li').count(), 5);
+    assert.equal(
+      await page.locator('#atlas-distribution li').nth(1).locator('span').last().textContent(),
+      '7 · 100 %',
+    );
     priceCount = 11;
     await page.locator('#atlas-from').fill('2026-01-01');
     await page.locator('#atlas-from').dispatchEvent('change');
