@@ -25,7 +25,7 @@ try {
           priceCount,
           median: priceCount > 0 ? 3100 : null,
           area: priceCount > 0 ? 50 : null,
-          below: priceCount > 0 ? 40 : null,
+          below: priceCount > 0 ? 100 / priceCount : null,
           referenceMedian: priceCount > 0 ? 3000 : null,
           priceBins: priceCount > 0 ? [0, priceCount, 0, 0, 0] : [],
           areaBins: priceCount > 0 ? [0, priceCount, 0, 0, 0] : [],
@@ -42,6 +42,8 @@ try {
     assert.equal((await page.locator('#iris-count').textContent()).trim(), '59');
     assert.match(await page.locator('#iris-median').textContent(), /3\s*100/);
     assert.match(await page.locator('#atlas-price-sample').textContent(), /sur 7 ventes/);
+    assert.equal(await page.locator('#atlas-below dd span').textContent(), '1 sur 7');
+    assert.equal(await page.locator('#atlas-efficient dd span').textContent(), '—');
     assert.equal(await page.locator('#atlas-distribution li').count(), 5);
     priceCount = 11;
     await page.locator('#atlas-from').fill('2026-01-01');
@@ -62,6 +64,7 @@ try {
       .waitFor();
     assert.equal((await page.locator('#iris-count').textContent()).trim(), '59');
     assert.equal((await page.locator('#iris-median').textContent()).trim(), '—');
+    assert.equal(await page.locator('#atlas-below dd span').textContent(), '—');
     assert.equal(await page.locator('#atlas-months li').count(), 1);
     await page.close();
   }
