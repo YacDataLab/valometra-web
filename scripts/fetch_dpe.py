@@ -5,13 +5,36 @@ import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlencode, urlparse
-from urllib.request import urlopen
+from urllib.request import HTTPRedirectHandler, build_opener
 
 API = "https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines"
 FIELDS = (
     "numero_dpe,date_etablissement_dpe,etiquette_dpe,etiquette_ges,"
     "type_batiment,code_insee_ban,statut_geocodage,_geopoint,numero_dpe_remplace"
 )
+
+
+class NoRedirect(HTTPRedirectHandler):
+    """Keep API pagination on the explicitly verified official host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # pylint: disable=unused-argument
+        """Reject every HTTP redirect, including cross-host redirects."""
+        return None
+
+
+def read_page(url):
+    """Fetch JSON over TLS from the sole allowed host, without redirects."""
+    parsed = urlparse(url)
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc != "data.ademe.fr"
+        or not parsed.path.startswith("/data-fair/api/v1/datasets/")
+        or not parsed.path.endswith("/lines")
+    ):
+        raise ValueError("Invalid ADEME pagination URL")
+    opener = build_opener(NoRedirect())
+    with opener.open(url, timeout=60) as response:
+        return json.load(response)
 
 
 def download(output):
@@ -25,12 +48,10 @@ def download(output):
         staged = Path(tmp.name)
         try:
             while url:
-                parsed = urlparse(url)
-                if parsed.scheme != "https" or parsed.hostname != "data.ademe.fr" or url in seen:
+                if url in seen:
                     raise ValueError("Invalid ADEME pagination URL")
                 seen.add(url)
-                with urlopen(url, timeout=60) as response:  # nosec B310: host checked above
-                    payload = json.load(response)
+                payload = read_page(url)
                 if total is None:
                     total = payload["total"]
                 for row in payload["results"]:
