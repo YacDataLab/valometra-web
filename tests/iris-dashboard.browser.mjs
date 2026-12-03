@@ -99,7 +99,7 @@ try {
           const element = document.elementFromPoint(x, y);
           if (!element?.matches('.leaflet-overlay-pane path')) continue;
           const name = element.getAttribute('aria-label');
-          if (name === 'IRIS 381850102') return { x, y, name };
+          if (name === 'Secteur 381850102') return { x, y, name };
           fallback ??= { x, y, name };
         }
       }
@@ -118,9 +118,9 @@ try {
     assert.equal(await hovered.getAttribute('fill-opacity'), '0.18');
     assert.deepEqual(await centerZoom(page), original);
 
-    const reliable = page.getByRole('button', { name: 'IRIS 381850102', exact: true });
+    const reliable = page.getByRole('button', { name: 'Secteur 381850102', exact: true });
     await reliable.press('Enter');
-    await exactText(page, '#iris-heading', 'IRIS 381850102');
+    await exactText(page, '#iris-heading', 'Secteur 381850102');
     await exactText(page, '#iris-count', '66');
     assert.equal((await page.locator('#iris-median').textContent()).replace(/\s/g, ''), '3208€/m²');
     assert.equal(await page.locator('#atlas-distribution li').count(), 5);
@@ -135,13 +135,13 @@ try {
     );
     assert.equal(await page.locator('#atlas-areas li').count(), 5);
     assert.equal(await page.locator('#atlas-dpe li').count(), 8);
-    await exactText(page, '#iris-heading', 'IRIS 381850102');
+    await exactText(page, '#iris-heading', 'Secteur 381850102');
     await capture(page, width + '-logements');
     await page.getByRole('tab', { name: 'Prix' }).click();
     assert.equal(await page.locator('#atlas-comparison-card').isVisible(), true);
     assert.deepEqual(await centerZoom(page), original);
     await page.locator('#atlas-distribution li').first().click();
-    await exactText(page, '#iris-heading', 'IRIS 381850102');
+    await exactText(page, '#iris-heading', 'Secteur 381850102');
     await capture(page, width + '-iris');
     await page.locator('#atlas-months li').last().scrollIntoViewIfNeeded();
     assert.ok(
@@ -156,8 +156,8 @@ try {
     await page.locator('#atlas-from').fill('2026-01-01');
     await page.locator('#atlas-from').dispatchEvent('change');
     assert.notEqual(await page.locator('#iris-count').textContent(), '66');
-    await exactText(page, '#iris-heading', 'IRIS 381850102');
-    await page.getByRole('button', { name: 'IRIS ' + empty, exact: true }).press('Space');
+    await exactText(page, '#iris-heading', 'Secteur 381850102');
+    await page.getByRole('button', { name: 'Secteur ' + empty, exact: true }).press('Space');
     await exactText(page, '#iris-count', '0');
     assert.equal(await page.locator('#atlas-dpe-status').isVisible(), true);
     assert.equal(await page.locator('#atlas-distribution li').count(), 0);
@@ -211,6 +211,52 @@ try {
   await navigation.close();
   console.log('Navigation entre les vues avec transition OK');
   console.log('Panne des contours, relance et panne de tuiles OK');
+
+  const dvfOrigin = process.env.VALOMETRA_DVF_URL;
+  if (dvfOrigin) {
+    for (const width of [1440, 390]) {
+      const connected = await browser.newContext({
+        httpCredentials: { username: 'guillaume', password: 'fixture-one' },
+        viewport: { width, height: 900 },
+        serviceWorkers: 'block',
+        reducedMotion: 'reduce',
+        locale: 'fr-FR',
+      });
+      const page = await connected.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.route(ign, route => route.abort());
+      await page.goto(dvfOrigin + '/#market');
+      await exactText(page, '#atlas-source', 'Source · Demandes de valeurs foncières');
+      await exactText(page, '#iris-count', '11');
+      await page.getByRole('button', { name: 'Secteur 381850401', exact: true }).press('Enter');
+      await exactText(page, '#iris-heading', 'Secteur 381850401');
+      await exactText(page, '#atlas-source', 'Source · Demandes de valeurs foncières');
+      await exactText(page, '#iris-count', '10');
+      assert.equal(
+        (await page.locator('#iris-median').textContent()).replace(/\s/g, ''),
+        '3100€/m²',
+      );
+      assert.equal(await page.locator('#atlas-distribution li').count(), 5);
+      assert.equal(await page.locator('#atlas-months li').count(), 12);
+      await exactText(page, '#atlas-known', 'DPE non renseignés');
+      await page.locator('#atlas-from').fill('2026-02-01');
+      await page.locator('#atlas-from').dispatchEvent('change');
+      await exactText(page, '#atlas-source', 'Source · Demandes de valeurs foncières');
+      await exactText(page, '#iris-count', '0');
+      await exactText(page, '#iris-median', '—');
+
+      await page.route('**/api/dvf/**', route => route.abort());
+      await page.reload();
+      await exactText(page, '#atlas-source', 'Source · Ventes d’appartements du jeu Valometra');
+      await page.waitForFunction(
+        () => document.querySelector('#iris-count')?.textContent.replace(/\s/g, '') === '2450',
+      );
+      assert.deepEqual(errors, []);
+      await connected.close();
+      console.log(width + ' px : Worker D1, dates, secteur, données absentes et repli OK');
+    }
+  }
 } finally {
   await browser.close();
 }

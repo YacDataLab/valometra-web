@@ -105,7 +105,7 @@ export function initMap(contours, onSelect) {
     const path = shape.getElement();
     path.setAttribute('tabindex', '0');
     path.setAttribute('role', 'button');
-    path.setAttribute('aria-label', 'IRIS ' + code);
+    path.setAttribute('aria-label', 'Secteur ' + code);
     shape.on('click', () => onSelect(code));
     shape.on('mouseover', () => styleShape(code, true));
     shape.on('mouseout', () => styleShape(code));
