@@ -38,6 +38,7 @@ FILOSOFI_FIELDS = (
     "insee_rapport_interdecile",
 )
 BDNB_COLUMNS = ("batiment_groupe_id", "code_commune_insee", "code_iris")
+IRIS_GRENOBLE = PUBLIC / "iris-grenoble-carte.geojson"
 
 
 def read_csv(stream, name, columns, *, delimiter=","):
@@ -198,6 +199,79 @@ def load_bdnb(db, path, towns):
     record_source(db, "bdnb", path, result.rowcount)
 
 
+def point_in_ring(lon, lat, ring):
+    """Use a ray crossing to test coordinates in a GeoJSON linear ring."""
+    inside = False
+    previous = ring[-1]
+    for current in ring:
+        x1, y1 = previous[:2]
+        x2, y2 = current[:2]
+        if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
+            inside = not inside
+        previous = current
+    return inside
+
+
+def assign_iris(lon, lat, features):
+    """Assign only a unique IRIS polygon; respect holes and multipolygons."""
+    matches = []
+    for feature in features:
+        geometry = feature["geometry"]
+        polygons = (
+            [geometry["coordinates"]]
+            if geometry["type"] == "Polygon"
+            else geometry["coordinates"]
+        )
+        if any(
+            point_in_ring(lon, lat, polygon[0])
+            and not any(point_in_ring(lon, lat, hole) for hole in polygon[1:])
+            for polygon in polygons
+        ):
+            matches.append(feature["properties"]["CODE_IRIS"])
+    return matches[0] if len(matches) == 1 else None
+
+
+def load_dpe(db, path):
+    """Load one row per ADEME diagnosis, with conservative IRIS assignment."""
+    # The source fields are kept separate to reject malformed identifiers.
+    # pylint: disable=too-many-locals
+    features = json.loads(IRIS_GRENOBLE.read_text(encoding="utf-8"))["features"]
+    rows = []
+    with path.open(encoding="utf-8") as source:
+        for line, raw in enumerate(source, 1):
+            item = json.loads(raw)
+            if item.get("code_insee_ban") != "38185":
+                raise ValueError(f"{path.name}:{line}: outside Grenoble")
+            identifier = item.get("numero_dpe")
+            observed = item.get("date_etablissement_dpe")
+            if (
+                not identifier
+                or not observed
+                or date.fromisoformat(observed).isoformat() != observed
+            ):
+                raise ValueError(f"{path.name}:{line}: invalid DPE identity or date")
+            point = item.get("_geopoint")
+            iris = None
+            if point and item.get("statut_geocodage") == "adresse géocodée ban à l'adresse":
+                lat, lon = (float(value) for value in point.split(","))
+                if 44 < lat < 46 and 4 < lon < 7:
+                    iris = assign_iris(lon, lat, features)
+            classes = (item.get("etiquette_dpe"), item.get("etiquette_ges"))
+            rows.append(
+                (identifier, "38185", iris, observed,
+                 *(value if value in tuple("ABCDEFG") else None for value in classes),
+                 item.get("type_batiment"), item.get("numero_dpe_remplace"))
+            )
+            if len(rows) >= 500:
+                db.executemany("INSERT INTO dpe_diagnosis VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+                rows.clear()
+    db.executemany("INSERT INTO dpe_diagnosis VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+    count = db.execute("SELECT count(*) FROM dpe_diagnosis").fetchone()[0]
+    if not count:
+        raise ValueError(f"{path.name}: no DPE records")
+    record_source(db, "ademe-dpe-existing-housing", path, count)
+
+
 def parse_args():
     """Read command-line options and calculate the five-year window."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -206,6 +280,7 @@ def parse_args():
         "--dvf-dir", type=Path, required=True, help="Directory of YYYY.csv.gz files"
     )
     parser.add_argument("--bdnb-zip", type=Path, required=True)
+    parser.add_argument("--dpe-jsonl", type=Path, help="ADEME Grenoble extract from fetch_dpe.py")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -242,6 +317,8 @@ def build(args):
                     )
                 load_filosofi(db)
                 load_bdnb(db, args.bdnb_zip, towns)
+                if args.dpe_jsonl:
+                    load_dpe(db, args.dpe_jsonl)
         finally:
             db.close()
         staged.replace(args.output)

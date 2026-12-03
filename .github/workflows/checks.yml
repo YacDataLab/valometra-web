@@ -71,7 +71,7 @@ jobs:
             test -f scripts/build_dataviz.py
             test -f scripts/export_dataviz_sql.py
             test -f tests/dataviz_data.py
-            lint_files=(scripts/build_dataviz.py scripts/export_dataviz_sql.py tests/dataviz_data.py scripts/build_cloudflare.py)
+            lint_files=(scripts/build_dataviz.py scripts/export_dataviz_sql.py scripts/build_dpe_seed.py scripts/fetch_dpe.py tests/dataviz_data.py scripts/build_cloudflare.py)
             test_files=(tests/dataviz_data.py)
             coverage_modules=(--cov=build_dataviz --cov=export_dataviz_sql)
             # Les commits antérieurs à l’ajout de la suite Cloudflare gardent leurs propres tests.

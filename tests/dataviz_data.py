@@ -3,6 +3,7 @@
 import csv
 import gzip
 import io
+import json
 import sqlite3
 import sys
 import tempfile
@@ -20,16 +21,35 @@ from build_dataviz import (  # noqa: E402
     BDNB_COLUMNS,
     DVF_COLUMNS,
     build,
+    load_dpe,
     parse_args,
     read_csv,
 )
 from export_dataviz_sql import main as export_sql  # noqa: E402
+from export_dataviz_sql import export  # noqa: E402
+from fetch_dpe import NoRedirect, read_page  # noqa: E402
 
 # pylint: enable=wrong-import-position
 
 
 class DatavizDataTest(unittest.TestCase):
     """Exercise the build and export with synthetic source files."""
+
+    def test_dpe_download_is_limited_to_ademe_https(self):
+        """Reject other hosts and redirects before consuming a page."""
+        valid = "https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines?size=1"
+        with patch("fetch_dpe.build_opener") as factory:
+            response = factory.return_value.open.return_value.__enter__.return_value
+            response.read.side_effect = io.BytesIO(b'{"total":0,"results":[]}').read
+            self.assertEqual(read_page(valid)["total"], 0)
+            factory.return_value.open.assert_called_once_with(valid, timeout=60)
+        for unsafe in (
+            "file:///etc/passwd",
+            "https://data.ademe.fr.evil.example/data-fair/api/v1/datasets/x/lines",
+        ):
+            with self.subTest(url=unsafe), self.assertRaises(ValueError):
+                read_page(unsafe)
+        self.assertIsNone(NoRedirect().redirect_request(None, None, 302, None, None, None))
 
     def test_invalid_csv(self):
         """Reject a CSV that omits a required column or has a truncated row."""
@@ -130,6 +150,52 @@ class DatavizDataTest(unittest.TestCase):
                     ).fetchone(),
                     (None,),
                 )
+
+    def test_dpe_geocoding_is_not_a_sale_join(self):
+        """Assign only precise points and preserve separate diagnosis records."""
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            polygons = {"features": [{
+                "properties": {"CODE_IRIS": "381850101"},
+                "geometry": {"type": "Polygon", "coordinates": [[
+                    [5, 45], [6, 45], [6, 46], [5, 46], [5, 45],
+                ]]},
+            }]}
+            shapes = folder / "iris.geojson"
+            shapes.write_text(json.dumps(polygons), encoding="utf-8")
+            rows = [
+                {"numero_dpe": "a", "date_etablissement_dpe": "2026-01-02",
+                 "code_insee_ban": "38185", "etiquette_dpe": "E", "etiquette_ges": "C",
+                 "_geopoint": "45.5,5.5", "statut_geocodage": "adresse géocodée ban à l'adresse"},
+                {"numero_dpe": "b", "date_etablissement_dpe": "2026-02-02",
+                 "code_insee_ban": "38185", "etiquette_dpe": "F", "_geopoint": "45.5,5.5",
+                 "statut_geocodage": "adresse géocodée ban à la rue",
+                 "numero_dpe_remplace": "a"},
+            ]
+            source = folder / "dpe.jsonl"
+            source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+            with sqlite3.connect(":memory:") as db:
+                db.executescript((Path(__file__).resolve().parents[1] / "data-platform/schema.sql").read_text())
+                db.execute("INSERT INTO commune VALUES ('38185', 'Grenoble')")
+                with patch("build_dataviz.IRIS_GRENOBLE", shapes):
+                    load_dpe(db, source)
+                self.assertEqual(
+                    db.execute("SELECT id, iris, energy_class, ges_class, replaced_dpe_id "
+                               "FROM dpe_diagnosis ORDER BY id").fetchall(),
+                    [("a", "381850101", "E", "C", None),
+                     ("b", None, "F", None, "a")],
+                )
+                seed = io.StringIO()
+                export(db, seed, dpe_only=True)
+                with sqlite3.connect(":memory:") as migrated:
+                    migrated.execute("PRAGMA foreign_keys = ON")
+                    migrated.execute("CREATE TABLE commune (code TEXT PRIMARY KEY, name TEXT) STRICT")
+                    migrated.execute("CREATE TABLE source (dataset TEXT, name TEXT, sha256 TEXT, rows_loaded INTEGER)")
+                    migrated.execute("INSERT INTO commune VALUES ('38185', 'Grenoble')")
+                    migrated.executescript(seed.getvalue())
+                    self.assertEqual(migrated.execute("SELECT count(*) FROM dpe_diagnosis").fetchone(), (2,))
+                    self.assertEqual(migrated.execute("SELECT rows_loaded FROM source").fetchone(), (2,))
+                    self.assertEqual(migrated.execute("PRAGMA foreign_key_check").fetchall(), [])
 
 
 if __name__ == "__main__":

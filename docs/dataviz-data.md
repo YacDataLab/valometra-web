@@ -33,6 +33,7 @@
 | [DVF géolocalisées](https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees/) | Publication d’octobre 2026 | Du 1er juillet 2021 au 30 juin 2026 inclus dans les 39 communes de `public/data/metadata.json`. Le dernier semestre publié borne cette fenêtre. |
 | [BDNB Open, Isère](https://www.bdnb.io/archives_data/bdnb_millesime_2026_02_b/) | 2026-02-b, CSV | Identifiant du groupe de bâtiments, commune et code IRIS. Le code peut être absent. |
 | [INSEE Filosofi](https://www.insee.fr/fr/statistiques/8229323) | Revenus 2021, géographie 2022 | Les quatre indicateurs du fichier validé dans [la documentation Filosofi](filosofi.md). Les valeurs masquées restent SQL `NULL`. |
+| [ADEME DPE logements existants](https://data.ademe.fr/datasets/meg-83tjwtg8dyz4vv7h1dqe) | Diagnostic depuis juillet 2021, extraction datée au téléchargement | Diagnostics dont `code_insee_ban = 38185` (Grenoble), licence ouverte 2.0. |
 
 Les archives DVF conservent chaque colonne disponible. La base garde les
 champs utiles aux visualisations ainsi que l’année et le numéro
@@ -44,6 +45,52 @@ exigent d’abord de vérifier le contenu complet de la mutation. Des coordonné
 absentes ou une absence de type de local restent des valeurs inconnues.
 
 ## Reproduire
+
+### DPE Grenoble
+
+`scripts/fetch_dpe.py` parcourt l'API officielle ADEME jusqu'à la dernière page
+et vérifie le nombre de diagnostics annoncés. Il extrait les champs utiles,
+sans conserver les adresses. L'archive locale doit rester hors de `public/` et
+de Git. L'API peut changer : vérifier sa date de mise à jour lors de chaque
+extraction et conserver l'empreinte du fichier. Pour ajouter les DPE à une
+base D1 **déjà remplie** :
+
+```sh
+python3 scripts/fetch_dpe.py --output dist/dataviz-sources/dpe-grenoble.jsonl
+sha256sum dist/dataviz-sources/dpe-grenoble.jsonl
+python3 scripts/build_dpe_seed.py \
+  --dpe-jsonl dist/dataviz-sources/dpe-grenoble.jsonl \
+  --output dist/dpe-grenoble.sql
+# Examiner les effectifs et tester l'import dans une base D1 locale d'abord.
+npx wrangler d1 execute valometra-dataviz --remote --file dist/dpe-grenoble.sql
+```
+
+L'import SQL est **à usage unique** : il crée `dpe_diagnosis`, son index et les
+diagnostics. Pour une actualisation, préparer une migration contrôlée au lieu
+de relancer le fichier. La table garde un DPE par identifiant ADEME, sa date,
+les classes énergie/GES, le type de bâtiment et le numéro éventuellement
+remplacé. Un IRIS n'est attribué que si l'adresse est géocodée précisément et
+que son point appartient à un unique polygone IGN de Grenoble. Une absence de
+coordonnées, un géocodage imprécis ou une ambiguïté laisse `iris` à `NULL`.
+Le script ne relie pas un DPE à une mutation DVF ou à un logement BDNB : ces
+identifiants ne permettent pas cette correspondance. Plusieurs diagnostics
+peuvent concerner la même adresse ou remplacer un ancien DPE. Les DPE ne
+représentent pas tous les logements : ne pas assimiler leur répartition à
+celle du parc ou des ventes. La section Marché ne consomme pas encore la table.
+
+Extraction du 3 décembre 2026 : 58 573 diagnostics, dates du 1er juillet
+2021 au 1er décembre 2026 ; 51 392 points attribués à un IRIS et 7 181 laissés
+sans IRIS. Empreinte SHA-256 du JSONL :
+`2aef294d20cde319bedde47b0a18d8765fe5cf22bd0e6c680e7ab56bbd91b30b`.
+Le 3 décembre, le même export a été ajouté à la base D1 distante
+`valometra-dataviz` ; le contrôle des clés étrangères n'a renvoyé aucune
+anomalie. Cette opération ajoute des données au backend et ne publie pas de
+nouvel indicateur dans l'interface.
+
+Pour reconstruire une base locale complète, ajouter `--dpe-jsonl
+dist/dataviz-sources/dpe-grenoble.jsonl` à `build_dataviz.py` ci-dessous.
+
+### DVF, BDNB et Filosofi
 
 Python 3.12 et les utilitaires `curl` et `sha256sum` suffisent.
 Depuis la racine du dépôt, télécharger les archives hors de `public/`.
