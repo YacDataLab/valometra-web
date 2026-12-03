@@ -1,6 +1,5 @@
 import { json } from './http.mjs';
 
-const DVF_MIN_SALES = 10;
 const DVF_CITY = '38185';
 const DVF_COVERAGE = `SELECT min(start_date) AS start, max(end_date) AS end,
   (SELECT count(*) FROM commune) AS communes FROM coverage`;
@@ -70,7 +69,7 @@ ranked AS MATERIALIZED (
 ),
 reference AS (
   SELECT avg(price) AS median FROM ranked
-  WHERE sector = 0 AND month = '' AND price_size >= ${DVF_MIN_SALES}
+  WHERE sector = 0 AND month = ''
     AND price_rank IN ((price_size + 1) / 2, (price_size + 2) / 2)
 )
 SELECT sector, month, count(*) AS count, count(price) AS price_count,
@@ -119,18 +118,18 @@ function dvfGeometry(geometry) {
   return [JSON.stringify(edges), west, east, south, north];
 }
 
-const dvfReliable = row => row?.price_count >= DVF_MIN_SALES;
+const dvfHasPrices = row => row?.price_count > 0;
 
 function dvfSummary(row) {
-  const reliable = dvfReliable(row);
+  const hasPrices = dvfHasPrices(row);
   return {
     count: row?.count ?? 0,
     priceCount: row?.price_count ?? 0,
-    median: reliable ? row.median : null,
-    area: reliable ? row.area : null,
-    below: reliable && row.below !== null ? (100 * row.below) / row.price_count : null,
-    priceBins: reliable ? [row.p0, row.p1, row.p2, row.p3, row.p4] : [],
-    areaBins: reliable ? [row.a0, row.a1, row.a2, row.a3, row.a4] : [],
+    median: hasPrices ? row.median : null,
+    area: hasPrices ? row.area : null,
+    below: hasPrices && row.below !== null ? (100 * row.below) / row.price_count : null,
+    priceBins: hasPrices ? [row.p0, row.p1, row.p2, row.p3, row.p4] : [],
+    areaBins: hasPrices ? [row.a0, row.a1, row.a2, row.a3, row.a4] : [],
   };
 }
 
@@ -197,7 +196,7 @@ export async function dvfApi(request, env, loadContours) {
       history.push({
         month,
         count: row?.count ?? 0,
-        median: dvfReliable(row) ? row.median : null,
+        median: dvfHasPrices(row) ? row.median : null,
       });
     }
     const period = { from, to, sector, source: 'dvf' };

@@ -23,12 +23,12 @@ try {
           source: 'dvf',
           count: 59,
           priceCount,
-          median: priceCount >= 10 ? 3100 : null,
-          area: priceCount >= 10 ? 50 : null,
-          below: priceCount >= 10 ? 40 : null,
-          referenceMedian: priceCount >= 10 ? 3000 : null,
-          priceBins: priceCount >= 10 ? [2, 4, 3, 1, 1] : [],
-          areaBins: priceCount >= 10 ? [2, 4, 3, 1, 1] : [],
+          median: priceCount > 0 ? 3100 : null,
+          area: priceCount > 0 ? 50 : null,
+          below: priceCount > 0 ? 40 : null,
+          referenceMedian: priceCount > 0 ? 3000 : null,
+          priceBins: priceCount > 0 ? [0, priceCount, 0, 0, 0] : [],
+          areaBins: priceCount > 0 ? [0, priceCount, 0, 0, 0] : [],
           history: [{ month: '2026-01', count: 59, median: null }],
         },
       });
@@ -40,7 +40,9 @@ try {
       /7 ventes exploitables sur 59/,
     );
     assert.equal((await page.locator('#iris-count').textContent()).trim(), '59');
-    assert.equal((await page.locator('#iris-median').textContent()).trim(), '—');
+    assert.match(await page.locator('#iris-median').textContent(), /3\s*100/);
+    assert.match(await page.locator('#atlas-price-sample').textContent(), /sur 7 ventes/);
+    assert.equal(await page.locator('#atlas-distribution li').count(), 5);
     priceCount = 11;
     await page.locator('#atlas-from').fill('2026-01-01');
     await page.locator('#atlas-from').dispatchEvent('change');
@@ -51,6 +53,16 @@ try {
     );
     assert.ok(requests >= 2, 'the dashboard re-requests D1 after a period change');
     assert.match(await page.locator('#iris-median').textContent(), /3\s*100/);
+    priceCount = 0;
+    await page.locator('#atlas-from').fill('2026-02-01');
+    await page.locator('#atlas-from').dispatchEvent('change');
+    await page
+      .locator('#iris-result-status')
+      .getByText('Prix indisponible', { exact: false })
+      .waitFor();
+    assert.equal((await page.locator('#iris-count').textContent()).trim(), '59');
+    assert.equal((await page.locator('#iris-median').textContent()).trim(), '—');
+    assert.equal(await page.locator('#atlas-months li').count(), 1);
     await page.close();
   }
 } finally {

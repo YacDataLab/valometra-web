@@ -157,7 +157,7 @@ lignes D1, même hors de Grenoble : une vente comportant un appartement à
 Grenoble compte une fois dans le volume. Elle n'entre dans le prix au m² que
 si la mutation comporte exactement une ligne, avec montant et surface valides.
 Le dashboard distingue `count` (transactions recensées) de `priceCount`
-(prix exploitables) et masque la médiane sous 10 prix exploitables. Les volumes
+(prix exploitables) et affiche les agrégats de prix dès le premier prix exploitable. Les volumes
 mensuels comptent les transactions, y compris celles sans prix exploitable.
 Une ligne ajoutée à D1 modifie le classement dès la prochaine requête API,
 sans intervention d'un LLM. Les nouveaux fichiers source doivent auparavant

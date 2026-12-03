@@ -202,8 +202,15 @@ function render(result, metrics, reference, live = false) {
       : !result.count
         ? 'Aucune vente disponible.'
         : live
-          ? 'Les prix D1 sont affichés à partir de 10 ventes dont le prix est exploitable.'
+          ? 'Prix indisponible : aucune vente avec un prix au m² exploitable.'
           : 'Prix et surface masqués pour une vente isolée.';
+  const priceSampleLabel = $('atlas-price-sample');
+  priceSampleLabel.hidden = !live || !result.priceCount;
+  priceSampleLabel.textContent = live
+    ? 'Prix calculé sur ' +
+      num(result.priceCount) +
+      (result.priceCount === 1 ? ' vente exploitable.' : ' ventes exploitables.')
+    : '';
   $('atlas-period').textContent = periodLabel;
   $('atlas-area').textContent =
     result.area === null || (!live && result.count < MIN_MARKET_AGGREGATE)
@@ -217,7 +224,7 @@ function render(result, metrics, reference, live = false) {
     ? 'Source · Demandes de valeurs foncières'
     : 'Source · Ventes d’appartements du jeu Valometra. Les données ne couvrent pas toutes les ventes.';
   $('atlas-method').textContent = live
-    ? 'D1 · Chaque transaction comportant un appartement est comptée une seule fois. Le prix au m² utilise uniquement les transactions composées d’une seule ligne, avec prix et surface valides. Une autre ligne, même hors de Grenoble, écarte le prix. Les prix sont affichés à partir de 10 ventes exploitables. Statistiques utilise le jeu Valometra.'
+    ? 'D1 · Chaque transaction comportant un appartement est comptée une seule fois. Le prix au m² utilise uniquement les transactions composées d’une seule ligne, avec prix et surface valides. Une autre ligne, même hors de Grenoble, écarte le prix. Les agrégats de prix sont affichés dès la première vente exploitable. Statistiques utilise le jeu Valometra.'
     : 'Jeu Valometra non exhaustif. Les lignes publiées ne permettent pas de vérifier le dédoublonnage par vente.';
   $('atlas-details').textContent = live
     ? 'Voir les prix en détail · jeu Valometra'

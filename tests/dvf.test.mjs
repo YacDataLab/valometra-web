@@ -54,10 +54,10 @@ test('couverture et agrégations DVF sur le schéma SQLite réel', async () => {
   assert.deepEqual(city.history, [
     { month: '2026-01', count: 14, median: 3100 },
     { month: '2026-02', count: 0, median: null },
-    { month: '2026-03', count: 1, median: null },
+    { month: '2026-03', count: 1, median: 2500 },
   ]);
   const limited = await fetchMarket('history?from=2026-03-01&to=2026-03-31', env);
-  assert.deepEqual((await limited.json()).history, [{ month: '2026-03', count: 1, median: null }]);
+  assert.deepEqual((await limited.json()).history, [{ month: '2026-03', count: 1, median: 2500 }]);
   assert.equal((await fetchMarket('grenoble?from=2026-02-31', env)).status, 400);
   assert.equal((await fetchMarket('grenoble?sector=381850102', env)).status, 400);
   assert.equal((await fetchMarket('sector?sector=381859999', env)).status, 404);
@@ -92,7 +92,11 @@ test('la classification se recalcule après ajout de lignes DVF hors de la séle
   const scoped = await sector.json();
   assert.equal(scoped.count, 14);
   assert.equal(scoped.priceCount, 9);
-  assert.equal(scoped.median, null);
+  assert.equal(scoped.median, 3200);
+  assert.equal(
+    scoped.priceBins.reduce((sum, count) => sum + count, 0),
+    9,
+  );
 });
 
 test('la géométrie du secteur exclut les ventes sans coordonnées', async () => {
