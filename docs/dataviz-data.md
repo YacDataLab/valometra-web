@@ -148,7 +148,7 @@ npx --yes wrangler@4.166.0 d1 execute valometra-dataviz-local \
 ## Raccordement du Worker de test
 
 Le panneau Marché utilise l’API du Worker de test pour lire les agrégats de
-`valometra-dataviz`. Il conserve `market.json` sur la période couverte par
+`valometra-dataviz-test`. Il conserve `market.json` sur la période couverte par
 ce fichier si l’API est indisponible. `data-platform/queries.sql` contient
 des requêtes de référence, et `worker/dvf.mjs` définit les calculs de l’API.
 
@@ -164,12 +164,12 @@ sans intervention d'un LLM. Les nouveaux fichiers source doivent auparavant
 être importés dans D1 ; un fichier simplement modifié sur le disque n'est pas
 lu par le Worker Cloudflare.
 
-Dans GitHub, renseigner la variable **`VALOMETRA_DATAVIZ_DATABASE_ID`**
-avec l’UUID de la base D1 existante, depuis **Settings → Secrets and variables
-→ Actions → Variables**. Le job de test passe cette valeur à
-`scripts/build_cloudflare.py --test`. Le script arrête le build avant le
-déploiement si la variable est absente ou invalide. Il génère uniquement
-le binding `DATAVIZ_DB` pour `valometra-test`.
+Le build du Worker `valometra-test` génère le binding `DATAVIZ_DB` vers
+`valometra-dataviz-test` (UUID `43d99d1c-d0d7-4320-bbb1-1c74e8b184ed`).
+GitHub Actions valide le fichier Wrangler généré juste avant le déploiement
+et bloque le job si la cible ou la liaison diffère. L’ancienne variable
+`VALOMETRA_DATAVIZ_DATABASE_ID` peut être supprimée après la fusion si aucun
+autre workflow ne l’utilise.
 
 Après un déploiement de test, se connecter et vérifier dans Marché que la
 source affichée est « Demandes de valeurs foncières ». Sans identifiants,
