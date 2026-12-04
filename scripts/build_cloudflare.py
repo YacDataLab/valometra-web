@@ -2,14 +2,15 @@
 
 import argparse
 import json
-from os import getenv
 from pathlib import Path
 from shutil import copyfile, copytree, ignore_patterns, rmtree
-from uuid import UUID
 
 
-def cloudflare_config(test, database_id):
-    """Sélectionne la cible et valide la liaison D1 avant de générer les fichiers."""
+TEST_DATABASE_ID = "43d99d1c-d0d7-4320-bbb1-1c74e8b184ed"
+
+
+def cloudflare_config(test):
+    """Sélectionne la cible et configure la liaison D1 du test."""
     config = {
         "name": "valometra-estimation",
         "compatibility_date": "2025-09-15",
@@ -17,15 +18,6 @@ def cloudflare_config(test, database_id):
         "assets": {"directory": "./assets"},
     }
     if test:
-        try:
-            identifier = UUID(database_id or "")
-            if not identifier.int:
-                raise ValueError("UUID nul")
-        except ValueError as error:
-            raise ValueError(
-                "VALOMETRA_DATAVIZ_DATABASE_ID doit contenir l’UUID de valometra-dataviz."
-            ) from error
-
         config.update(
             name="valometra-test",
             main="test-access.mjs",
@@ -33,16 +25,16 @@ def cloudflare_config(test, database_id):
             assets={"directory": "./assets", "binding": "ASSETS", "run_worker_first": True},
             d1_databases=[{
                 "binding": "DATAVIZ_DB",
-                "database_name": "valometra-dataviz",
-                "database_id": str(identifier),
+                "database_name": "valometra-dataviz-test",
+                "database_id": TEST_DATABASE_ID,
             }],
         )
     return config
 
 
-def build_cloudflare(test=False, database_id=None):
+def build_cloudflare(test=False):
     """Génère les assets et la configuration pour la cible sélectionnée."""
-    config = cloudflare_config(test, database_id)
+    config = cloudflare_config(test)
     root = Path(__file__).resolve().parent.parent
     target = root / "dist" / "cloudflare"
     assets = target / "assets"
@@ -77,14 +69,31 @@ def build_cloudflare(test=False, database_id=None):
     )
 
 
+def verify_test_config(path):
+    """Vérifie la cible et son binding dans le fichier qui sera déployé."""
+    config = json.loads(path.read_text(encoding="utf-8"))
+    expected = cloudflare_config(test=True)
+    if not isinstance(config, dict) or any(
+        config.get(key) != expected[key] for key in ("name", "d1_databases")
+    ):
+        raise ValueError(
+            f"Le Worker valometra-test doit utiliser uniquement D1 {TEST_DATABASE_ID}."
+        )
+
+
 def main():
     """Lit les options du build Cloudflare."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--test", action="store_true", help="Build the protected test Worker")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--test", action="store_true", help="Build the protected test Worker")
+    mode.add_argument("--verify-test-config", type=Path, help="Verify generated test config")
     kind = parser.parse_args()
     try:
-        build_cloudflare(test=kind.test, database_id=getenv("VALOMETRA_DATAVIZ_DATABASE_ID"))
-    except ValueError as error:
+        if kind.verify_test_config:
+            verify_test_config(kind.verify_test_config)
+        else:
+            build_cloudflare(test=kind.test)
+    except (OSError, ValueError) as error:
         parser.error(str(error))
 
 

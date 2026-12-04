@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import build_cloudflare  # pylint: disable=wrong-import-position
 
-FIXTURE_ID = "11111111-1111-4111-8111-111111111111"
+TEST_ID = "43d99d1c-d0d7-4320-bbb1-1c74e8b184ed"
+PRODUCTION_ID = "e7416570-637e-4d9e-92d2-ecda6507b42d"
 
 
 class CloudflareBuildTest(unittest.TestCase):
@@ -19,7 +20,7 @@ class CloudflareBuildTest(unittest.TestCase):
 
     def test_test_worker_has_protected_assets_and_one_database(self):
         """Le build de test route les assets et l'API derrière le Worker."""
-        config = build_cloudflare.cloudflare_config(test=True, database_id=FIXTURE_ID)
+        config = build_cloudflare.cloudflare_config(test=True)
         self.assertEqual(config["name"], "valometra-test")
         self.assertFalse(config["preview_urls"])
         self.assertEqual(config["main"], "test-access.mjs")
@@ -27,28 +28,21 @@ class CloudflareBuildTest(unittest.TestCase):
         self.assertEqual(config["assets"]["binding"], "ASSETS")
         self.assertEqual(config["d1_databases"], [{
             "binding": "DATAVIZ_DB",
-            "database_name": "valometra-dataviz",
-            "database_id": FIXTURE_ID,
+            "database_name": "valometra-dataviz-test",
+            "database_id": TEST_ID,
         }])
-
-    def test_test_worker_rejects_missing_or_invalid_database(self):
-        """Le build de test refuse de publier sans liaison valide."""
-        for invalid in (None, "", "invalide", "00000000-0000-0000-0000-000000000000"):
-            with self.subTest(database_id=invalid):
-                with self.assertRaisesRegex(ValueError, "VALOMETRA_DATAVIZ_DATABASE_ID"):
-                    build_cloudflare.cloudflare_config(test=True, database_id=invalid)
 
     def test_production_worker_stays_static(self):
         """La variable de test ne change pas la configuration de production."""
-        config = build_cloudflare.cloudflare_config(test=False, database_id=FIXTURE_ID)
+        config = build_cloudflare.cloudflare_config(test=False)
         self.assertEqual(config["name"], "valometra-estimation")
         self.assertEqual(config["assets"], {"directory": "./assets"})
         self.assertNotIn("main", config)
         self.assertNotIn("d1_databases", config)
 
 
-    def test_build_validates_before_replacing_existing_output(self):
-        """Un réglage invalide laisse le dernier build intact."""
+    def test_generated_test_config_is_verified_before_deploy(self):
+        """Le garde-fou refuse toute autre cible ou liaison D1."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "public").mkdir()
@@ -58,14 +52,27 @@ class CloudflareBuildTest(unittest.TestCase):
                 (root / "worker" / name).write_text("// Fixture", encoding="utf-8")
             script = str(root / "scripts/build_cloudflare.py")
             with patch.object(build_cloudflare, "__file__", script):
-                build_cloudflare.build_cloudflare(test=True, database_id=FIXTURE_ID)
-                with self.assertRaisesRegex(ValueError, "VALOMETRA_DATAVIZ_DATABASE_ID"):
-                    build_cloudflare.build_cloudflare(test=True)
+                build_cloudflare.build_cloudflare(test=True)
                 output = root / "dist/cloudflare"
                 config = json.loads((output / "wrangler.json").read_text(encoding="utf-8"))
-                self.assertEqual(config["d1_databases"][0]["database_id"], FIXTURE_ID)
+                self.assertEqual(config["d1_databases"][0]["database_id"], TEST_ID)
                 self.assertTrue((output / "assets/index.html").is_file())
                 self.assertTrue((output / config["main"]).is_file())
+                config_path = output / "wrangler.json"
+                with patch.object(sys, "argv", [script, "--verify-test-config", str(config_path)]):
+                    build_cloudflare.main()
+                for change in (
+                    {"name": "valometra-estimation"},
+                    {"d1_databases": []},
+                    {"d1_databases": [
+                        {**config["d1_databases"][0], "database_id": PRODUCTION_ID},
+                    ]},
+                    {"d1_databases": config["d1_databases"] * 2},
+                ):
+                    with self.subTest(change=change):
+                        config_path.write_text(json.dumps({**config, **change}), encoding="utf-8")
+                        with self.assertRaisesRegex(ValueError, TEST_ID):
+                            build_cloudflare.verify_test_config(config_path)
                 with patch.object(sys, "argv", [script]):
                     build_cloudflare.main()
                 config = json.loads((output / "wrangler.json").read_text(encoding="utf-8"))

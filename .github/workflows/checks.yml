@@ -115,10 +115,8 @@ jobs:
       - uses: actions/setup-python@v5.6.0
         with:
           python-version: '3.12'
-      - name: Build test Worker and validate the D1 binding
+      - name: Build test Worker with its dedicated D1 binding
         run: python3 scripts/build_cloudflare.py --test
-        env:
-          VALOMETRA_DATAVIZ_DATABASE_ID: ${{ vars.VALOMETRA_DATAVIZ_DATABASE_ID }}
       - name: Deploy the protected test Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -129,8 +127,9 @@ jobs:
           if [[ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]]; then
             exit 0
           fi
+          python3 scripts/build_cloudflare.py --verify-test-config dist/cloudflare/wrangler.json
           npx --yes wrangler@4.166.0 deploy --config dist/cloudflare/wrangler.json
-          for path in / /js/inference-worker.js /models/model.py /api/dvf/coverage /api/dvf/grenoble; do
+          for path in / /js/inference-worker.js /models/model.py /api/dvf/{coverage,grenoble,sector,history}; do
             status=$(curl --silent --show-error --retry 4 --max-time 20 --output /dev/null --write-out '%{http_code}' "$test_url$path")
             if [[ "$status" != 401 ]]; then
               echo "::error::Expected authentication on $path, received HTTP $status."
