@@ -198,8 +198,9 @@ function render(result, metrics, reference, live = false) {
   $('atlas-details').textContent = live
     ? 'Voir les prix en détail · jeu Valometra'
     : 'Voir les prix en détail';
+  $('atlas-known').hidden = live;
   $('atlas-known').textContent = live
-    ? 'classements non affichés'
+    ? ''
     : result.count === null
       ? 'classements indisponibles'
       : num(metrics.known) + ' sur ' + num(result.count) + ' classées';
@@ -223,6 +224,7 @@ function render(result, metrics, reference, live = false) {
           (result.count === 1 ? ' vente. ' : ' ventes. ') +
           periodLabel +
           '.';
+  $('atlas-quality-energy').hidden = live;
   $('atlas-quality-energy').textContent =
     live || result.count === null
       ? 'Énergie · classements indisponibles.'
