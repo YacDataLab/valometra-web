@@ -136,6 +136,7 @@ function render(result, metrics, reference, live = false) {
   details.searchParams.set('secteur', selectedIris ?? 'grenoble');
   details.hash = 'statistiques';
   $('atlas-details').href = details.href;
+  $('atlas-details').hidden = live;
   $('iris-heading').textContent = selectedIris
     ? 'Secteur ' + selectedIris
     : 'Vue générale de Grenoble';
@@ -184,7 +185,7 @@ function render(result, metrics, reference, live = false) {
     result.area === null || (!live && result.count < MIN_MARKET_AGGREGATE)
       ? '—'
       : num(result.area) + ' m²';
-  $('atlas-dpe-status').hidden = !live && metrics.known > 0;
+  $('atlas-dpe-status').hidden = live || metrics.known > 0;
   $('atlas-dpe-status').textContent = live
     ? 'Les diagnostics énergétiques ne sont pas encore raccordés à ce panneau.'
     : 'Aucun classement énergétique disponible.';
@@ -192,7 +193,7 @@ function render(result, metrics, reference, live = false) {
     ? 'Source · Demandes de valeurs foncières'
     : 'Source · Ventes d’appartements du jeu Valometra. Les données ne couvrent pas toutes les ventes.';
   $('atlas-method').textContent = live
-    ? 'D1 · Chaque transaction comportant un appartement est comptée une seule fois. Le prix au m² utilise uniquement les transactions composées d’une seule ligne, avec prix et surface valides. Une autre ligne, même hors de Grenoble, écarte le prix. Les agrégats de prix sont affichés dès la première vente exploitable. Statistiques utilise le jeu Valometra.'
+    ? 'Source DVF. Une transaction avec appartement est comptée une fois. Le prix au m² est calculé uniquement si la transaction contient une seule ligne, un prix et une surface valides. Les chiffres peuvent être fragiles si peu de ventes sont exploitables.'
     : 'Jeu Valometra non exhaustif. Les lignes publiées ne permettent pas de vérifier le dédoublonnage par vente.';
   $('atlas-details').textContent = live
     ? 'Voir les prix en détail · jeu Valometra'
@@ -244,6 +245,7 @@ function render(result, metrics, reference, live = false) {
       ? num(metrics.belowCount) + ' sur ' + num(priceSample)
       : undefined,
   );
+  $('atlas-efficient').hidden = live;
   renderRing(
     'atlas-efficient',
     metrics.efficient,
