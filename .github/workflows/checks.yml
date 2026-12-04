@@ -25,6 +25,48 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm test
+  browser-e2e:
+    name: Playwright Marché (mobile et desktop)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.12'
+      - run: npm run build
+      - name: Installer Playwright et Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Démarrer le serveur statique local
+        run: |
+          python3 -m http.server 18758 --bind 127.0.0.1 --directory public > /tmp/valometra-e2e-server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18758/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/valometra-e2e-server.log
+          exit 1
+      - name: Vérifier Marché dans Chromium
+        run: |
+          mkdir -p test-results
+          node tests/market-test-environment.browser.mjs
+          if test -f tests/market-d1-only.browser.mjs; then
+            node tests/market-d1-only.browser.mjs
+          fi
+      - name: Enregistrer les captures et rapports en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: playwright-market-failure
+          path: |
+            test-results/
+            /tmp/valometra-e2e-server.log
+          if-no-files-found: ignore
   python-quality:
     name: Qualité Python
     if: github.event_name != 'workflow_dispatch'
