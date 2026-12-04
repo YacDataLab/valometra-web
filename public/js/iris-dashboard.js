@@ -8,6 +8,7 @@ import {
   AREA_BREAKS,
   DPE_CLASSES,
   MIN_IRIS_SALES,
+  MIN_MARKET_AGGREGATE,
   salesCoverage,
   sectorMetrics,
 } from './market-iris.js';
