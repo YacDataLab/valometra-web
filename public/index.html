@@ -408,6 +408,7 @@
 <h2 id="iris-heading">Vue générale de Grenoble</h2>
 </div>
 <p id="atlas-status" role="status">Chargement des données…</p>
+<button id="atlas-retry" type="button" hidden>Réessayer</button>
 <p id="atlas-instruction">Sélectionnez un secteur sur la carte.</p>
 <div id="atlas-data" hidden>
 <fieldset class="atlas-dates">
@@ -424,10 +425,10 @@
 <dl class="atlas-kpis atlas-overview">
 <div><dt>Prix médian au m²</dt><dd id="iris-median"></dd></div>
 <div class="atlas-ring" id="atlas-below"><dt>Sous la médiane de Grenoble</dt><dd><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="atlas-ring-track" cx="32" cy="32" r="27"/><circle class="atlas-ring-value" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></dd></div>
-<div class="atlas-ring" id="atlas-efficient"><dt>Bonne performance énergétique <small>Classés A, B ou C</small></dt><dd><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="atlas-ring-track" cx="32" cy="32" r="27"/><circle class="atlas-ring-value" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></dd></div>
+<div class="atlas-ring" id="atlas-efficient" hidden><dt>Bonne performance énergétique <small>Classés A, B ou C</small></dt><dd><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="atlas-ring-track" cx="32" cy="32" r="27"/><circle class="atlas-ring-value" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></dd></div>
 </dl>
 <p class="atlas-sample"><strong id="iris-count"></strong> <span id="atlas-count-label">ventes prises en compte</span> · <span id="atlas-known"></span></p>
-<a id="atlas-details" class="atlas-details" href="#statistiques">Voir les prix en détail</a>
+<a id="atlas-details" class="atlas-details" href="#statistiques" hidden>Voir les prix en détail</a>
 <p id="atlas-price-sample" class="atlas-period" hidden></p>
 <p id="iris-result-status" hidden></p>
 <details class="atlas-quality">
@@ -460,7 +461,7 @@
 <ul id="atlas-areas" class="atlas-distribution"></ul>
 <p id="atlas-areas-empty" hidden>Données insuffisantes.</p>
 </section>
-<section class="atlas-section">
+<section class="atlas-section" hidden>
 <h3>Diagnostics énergétiques</h3>
 <ul id="atlas-dpe" class="atlas-distribution"></ul>
 <p id="atlas-dpe-empty" hidden>Données insuffisantes.</p>

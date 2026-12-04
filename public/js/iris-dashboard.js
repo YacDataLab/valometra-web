@@ -4,8 +4,6 @@ import { focusIris, highlightIris, initMap, loadLeaflet } from './map.js';
 import {
   asDistribution,
   compareMedian,
-  createIrisIndex,
-  irisPeriod,
   PRICE_BREAKS,
   AREA_BREAKS,
   DPE_CLASSES,
@@ -13,16 +11,13 @@ import {
   MIN_MARKET_AGGREGATE,
   salesCoverage,
   sectorMetrics,
-  summarizeSales,
 } from './market-iris.js';
-import { loadDvfMarket, loadMarket, loadMarketSectors, readJson } from './store.js';
+import { loadDvfMarket, readJson } from './store.js';
 
 const from = $('atlas-from');
 const to = $('atlas-to');
 const toggle = $('atlas-toggle');
-let index = new Map(),
-  sales = [];
-let selectedIris, pending, coverage, localPeriod, loading, liveDisplayed;
+let selectedIris, pending, coverage, loading, liveDisplayed;
 let initialized = false;
 
 function setExpanded(expanded) {
@@ -119,37 +114,10 @@ const monthFormat = new Intl.DateTimeFormat('fr-FR', {
 });
 
 function previewContent(code) {
-  if (liveDisplayed) {
-    const content = document.createElement('span');
-    const title = document.createElement('strong');
-    title.textContent = 'Secteur ' + code;
-    content.append(title, 'Sélectionner pour afficher les chiffres DVF.');
-    return content;
-  }
-  const available = localPeriod && from.value >= localPeriod[0] && to.value <= localPeriod[1];
-  const { count, median } = summarizeSales(
-    index.get(code) ?? [],
-    from.value,
-    to.value,
-    PRICE_BREAKS,
-    MIN_MARKET_AGGREGATE,
-  );
   const content = document.createElement('span');
   const title = document.createElement('strong');
   title.textContent = 'Secteur ' + code;
-  const price = document.createElement('span');
-  price.textContent = !available
-    ? 'Prix indisponible dans le jeu Valometra pour cette période.'
-    : median === null
-      ? count
-        ? 'Prix au m² masqué pour une vente isolée'
-        : 'Aucune vente disponible'
-      : money(median) + '/m²';
-  const sales = document.createElement('span');
-  sales.textContent = available
-    ? num(count) + (count === 1 ? ' vente prise en compte' : ' ventes prises en compte')
-    : '';
-  content.append(title, price, sales);
+  content.append(title, 'Sélectionner pour afficher les chiffres DVF.');
   return content;
 }
 
@@ -168,6 +136,7 @@ function render(result, metrics, reference, live = false) {
   details.searchParams.set('secteur', selectedIris ?? 'grenoble');
   details.hash = 'statistiques';
   $('atlas-details').href = details.href;
+  $('atlas-details').hidden = live;
   $('iris-heading').textContent = selectedIris
     ? 'Secteur ' + selectedIris
     : 'Vue générale de Grenoble';
@@ -216,7 +185,7 @@ function render(result, metrics, reference, live = false) {
     result.area === null || (!live && result.count < MIN_MARKET_AGGREGATE)
       ? '—'
       : num(result.area) + ' m²';
-  $('atlas-dpe-status').hidden = !live && metrics.known > 0;
+  $('atlas-dpe-status').hidden = live || metrics.known > 0;
   $('atlas-dpe-status').textContent = live
     ? 'Les diagnostics énergétiques ne sont pas encore raccordés à ce panneau.'
     : 'Aucun classement énergétique disponible.';
@@ -224,13 +193,14 @@ function render(result, metrics, reference, live = false) {
     ? 'Source · Demandes de valeurs foncières'
     : 'Source · Ventes d’appartements du jeu Valometra. Les données ne couvrent pas toutes les ventes.';
   $('atlas-method').textContent = live
-    ? 'D1 · Chaque transaction comportant un appartement est comptée une seule fois. Le prix au m² utilise uniquement les transactions composées d’une seule ligne, avec prix et surface valides. Une autre ligne, même hors de Grenoble, écarte le prix. Les agrégats de prix sont affichés dès la première vente exploitable. Statistiques utilise le jeu Valometra.'
+    ? 'Source DVF. Une transaction avec appartement est comptée une fois. Le prix au m² est calculé uniquement si la transaction contient une seule ligne, un prix et une surface valides. Les chiffres peuvent être fragiles si peu de ventes sont exploitables.'
     : 'Jeu Valometra non exhaustif. Les lignes publiées ne permettent pas de vérifier le dédoublonnage par vente.';
   $('atlas-details').textContent = live
     ? 'Voir les prix en détail · jeu Valometra'
     : 'Voir les prix en détail';
+  $('atlas-known').hidden = live;
   $('atlas-known').textContent = live
-    ? 'classements non affichés'
+    ? ''
     : result.count === null
       ? 'classements indisponibles'
       : num(metrics.known) + ' sur ' + num(result.count) + ' classées';
@@ -254,6 +224,7 @@ function render(result, metrics, reference, live = false) {
           (result.count === 1 ? ' vente. ' : ' ventes. ') +
           periodLabel +
           '.';
+  $('atlas-quality-energy').hidden = live;
   $('atlas-quality-energy').textContent =
     live || result.count === null
       ? 'Énergie · classements indisponibles.'
@@ -276,6 +247,7 @@ function render(result, metrics, reference, live = false) {
       ? num(metrics.belowCount) + ' sur ' + num(priceSample)
       : undefined,
   );
+  $('atlas-efficient').hidden = live;
   renderRing(
     'atlas-efficient',
     metrics.efficient,
@@ -396,27 +368,19 @@ async function refresh() {
   const controller = new AbortController();
   pending = controller;
   const period = [from.value, to.value];
-  const hasFallback = localPeriod && period[0] >= localPeriod[0] && period[1] <= localPeriod[1];
-  const local = hasFallback ? (selectedIris ? (index.get(selectedIris) ?? []) : sales) : [];
-  const reference = summarizeSales(
-    hasFallback ? sales : [],
-    ...period,
-    PRICE_BREAKS,
-    MIN_MARKET_AGGREGATE,
-  );
-  const localResult = summarizeSales(local, ...period, PRICE_BREAKS, MIN_MARKET_AGGREGATE);
-  const localMetrics = sectorMetrics(local, ...period, reference.median, MIN_MARKET_AGGREGATE);
-  render(hasFallback ? localResult : { ...localResult, count: null }, localMetrics, {
-    ...reference,
-    count: hasFallback ? reference.count : null,
-  });
-  if (!coverage || period[0] < coverage.start || period[1] > coverage.end) return;
-
+  $('atlas-status').textContent = 'Chargement des statistiques DVF…';
+  $('atlas-retry').hidden = true;
+  $('atlas-data').hidden = true;
+  if (!coverage || period[0] < coverage.start || period[1] > coverage.end) {
+    $('atlas-status').textContent = 'Période indisponible dans D1. Modifiez les dates puis réessayez.';
+    $('atlas-retry').hidden = false;
+    return;
+  }
   try {
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
     const dvf = await loadDvfMarket(...period, selectedIris, signal);
     if (controller.signal.aborted || $('market').hidden) return;
-    if (dvf.source !== 'dvf') return;
+    if (dvf.source !== 'dvf') throw new Error('Source DVF inattendue.');
     const distribution = bins => (bins.length ? asDistribution(bins, dvf.priceCount) : []);
     render(
       { ...dvf, distribution: distribution(dvf.priceBins) },
@@ -433,12 +397,20 @@ async function refresh() {
       { median: dvf.referenceMedian, count: null },
       true,
     );
+    $('atlas-data').hidden = false;
+    $('atlas-status').textContent = '';
   } catch {
-    // Le panneau conserve les statistiques locales déjà affichées.
+    if (controller.signal.aborted || $('market').hidden) return;
+    $('atlas-status').textContent = 'Statistiques D1 indisponibles. Réessayez.';
+    $('atlas-retry').hidden = false;
   }
 }
 
 from.onchange = to.onchange = updatePeriod;
+$('atlas-retry').onclick = () => {
+  if (coverage) void refresh();
+  else void showMarket();
+};
 $('iris-close').onclick = () => {
   const previous = selectedIris;
   selectIris(null);
@@ -446,42 +418,31 @@ $('iris-close').onclick = () => {
 };
 
 export function showMarketError() {
-  $('atlas-status').textContent =
-    'Données ou carte indisponibles. Rouvrez l’onglet Marché pour réessayer.';
+  $('atlas-status').textContent = 'Données indisponibles. Réessayez.';
+  $('atlas-retry').hidden = false;
 }
 
 export async function showMarket() {
-  $('atlas-status').textContent = 'Chargement des données…';
+  $('atlas-status').textContent = 'Chargement des données DVF…';
+  $('atlas-retry').hidden = true;
+  $('atlas-data').hidden = true;
   try {
-    const [data, scope] = await Promise.all([
-      loadMarketSectors().catch(() => null),
-      coverage ??
-        readJson('/api/dvf/coverage', { signal: AbortSignal.timeout(2000) }).catch(() => null),
-    ]);
+    const scope = coverage ??
+      await readJson('/api/dvf/coverage', { signal: AbortSignal.timeout(10000) });
     if ($('market').hidden) return;
-    coverage = scope?.start && scope?.end ? scope : null;
-    if (data) {
-      index = data.index;
-      sales = [...index.values()].flat();
-      localPeriod = irisPeriod(sales);
-    }
-    const [start, end] = localPeriod ?? [coverage?.start, coverage?.end];
-    if (!start || !end) throw new Error('Données indisponibles.');
+    if (!scope?.start || !scope?.end) throw new Error('Couverture D1 absente.');
+    coverage = scope;
     if (!initialized) {
-      from.value = start;
-      to.value = end;
+      from.value = coverage.start;
+      to.value = coverage.end;
       initialized = true;
     }
     for (const field of [from, to]) {
-      field.min = coverage && coverage.start < start ? coverage.start : start;
-      field.max = coverage && coverage.end > end ? coverage.end : end;
+      field.min = coverage.start;
+      field.max = coverage.end;
     }
     updatePeriod();
-    $('atlas-data').hidden = false;
-    $('atlas-status').textContent = '';
-    loading ??= data
-      ? Promise.resolve(data.contours)
-      : readJson('data/iris-grenoble-carte.geojson');
+    loading ??= readJson('data/iris-grenoble-carte.geojson');
     void Promise.all([loading, loadLeaflet()])
       .then(([contours]) => {
         if (!$('market').hidden) initMap(contours, selectIris, previewContent);
@@ -493,6 +454,6 @@ export async function showMarket() {
         status.hidden = false;
       });
   } catch {
-    showMarketError();
+    if (!$('market').hidden) showMarketError();
   }
 }
