@@ -367,9 +367,11 @@ async function refresh() {
   pending = controller;
   const period = [from.value, to.value];
   $('atlas-status').textContent = 'Chargement des statistiques DVF…';
+  $('atlas-retry').hidden = true;
   $('atlas-data').hidden = true;
   if (!coverage || period[0] < coverage.start || period[1] > coverage.end) {
     $('atlas-status').textContent = 'Période indisponible dans D1. Modifiez les dates puis réessayez.';
+    $('atlas-retry').hidden = false;
     return;
   }
   try {
@@ -397,12 +399,16 @@ async function refresh() {
     $('atlas-status').textContent = '';
   } catch {
     if (controller.signal.aborted || $('market').hidden) return;
-    $('atlas-status').textContent =
-      'Statistiques D1 indisponibles. Modifiez la période ou resélectionnez le secteur pour réessayer.';
+    $('atlas-status').textContent = 'Statistiques D1 indisponibles. Réessayez.';
+    $('atlas-retry').hidden = false;
   }
 }
 
 from.onchange = to.onchange = updatePeriod;
+$('atlas-retry').onclick = () => {
+  if (coverage) void refresh();
+  else void showMarket();
+};
 $('iris-close').onclick = () => {
   const previous = selectedIris;
   selectIris(null);
@@ -410,12 +416,13 @@ $('iris-close').onclick = () => {
 };
 
 export function showMarketError() {
-  $('atlas-status').textContent =
-    'Données ou carte indisponibles. Rouvrez l’onglet Marché pour réessayer.';
+  $('atlas-status').textContent = 'Données indisponibles. Réessayez.';
+  $('atlas-retry').hidden = false;
 }
 
 export async function showMarket() {
   $('atlas-status').textContent = 'Chargement des données DVF…';
+  $('atlas-retry').hidden = true;
   $('atlas-data').hidden = true;
   try {
     const scope = coverage ??
