@@ -53,6 +53,7 @@ jobs:
           exit 1
       - name: Vérifier Marché dans Chromium
         run: |
+          mkdir -p test-results
           node tests/market-test-environment.browser.mjs
           if test -f tests/market-d1-only.browser.mjs; then
             node tests/market-d1-only.browser.mjs
