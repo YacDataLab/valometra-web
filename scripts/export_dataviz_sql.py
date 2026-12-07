@@ -68,6 +68,11 @@ def export(db, stream, dpe_only=False):
             if len(statement.encode("utf-8")) >= 100_000:
                 raise ValueError(f"D1 statement exceeds the size limit: {insert_prefix}")
             stream.write(statement)
+    if not dpe_only:
+        # Rebuild the materialized DVF sales from the freshly exported snapshot.
+        stream.write((ROOT / "data-platform/dvf-sales-materialized.sql").read_text(
+            encoding="utf-8"
+        ))
 
 
 def main():
