@@ -32,6 +32,47 @@ from fetch_dpe import NoRedirect, read_page  # noqa: E402
 # pylint: enable=wrong-import-position
 
 
+class MaterializedDvfTest(unittest.TestCase):
+    """The D1 seed rebuilds its derived sales after loading the source data."""
+
+    def test_export_rebuilds_precomputed_sales(self):
+        """A new source sale is reflected in the next exported snapshot."""
+        schema = Path(__file__).resolve().parents[1] / "data-platform/schema.sql"
+        database = sqlite3.connect(":memory:")
+        database.executescript(schema.read_text(encoding="utf-8"))
+        database.execute("INSERT INTO commune VALUES ('38185', 'Grenoble')")
+        database.execute(
+            "INSERT INTO mutation VALUES ('sale-1', '2026-01-01', 'Vente', 12000000)"
+        )
+        database.execute(
+            "INSERT INTO dvf_row VALUES (2026, 1, 'sale-1', '38185', '1', "
+            "'A', 'Appartement', 40, NULL, 2, 5.72, 45.18)"
+        )
+        database.commit()
+        for expected in (1, 2):
+            stream = io.StringIO()
+            export(database, stream)
+            restored = sqlite3.connect(":memory:")
+            restored.executescript(stream.getvalue())
+            count = restored.execute(
+                "SELECT count(*) FROM dvf_sales_precomputed"
+            ).fetchone()[0]
+            self.assertEqual(count, expected)
+            restored.close()
+            new_id = f"sale-{expected + 1}"
+            database.execute(
+                "INSERT INTO mutation VALUES (?, '2026-02-01', 'Vente', 13000000)",
+                (new_id,),
+            )
+            database.execute(
+                "INSERT INTO dvf_row VALUES (2026, ?, ?, '38185', '1', "
+                "'A', 'Appartement', 40, NULL, 2, 5.72, 45.18)",
+                (expected + 1, new_id),
+            )
+            database.commit()
+        database.close()
+
+
 class DatavizDataTest(unittest.TestCase):
     """Exercise the build and export with synthetic source files."""
 

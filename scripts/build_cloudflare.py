@@ -22,6 +22,7 @@ def cloudflare_config(test):
             name="valometra-test",
             main="test-access.mjs",
             compatibility_flags=["nodejs_compat"],
+            vars={"DVF_CACHE_ENABLED": "true"},
             assets={"directory": "./assets", "binding": "ASSETS", "run_worker_first": True},
             d1_databases=[{
                 "binding": "DATAVIZ_DB",
